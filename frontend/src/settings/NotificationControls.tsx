@@ -42,14 +42,15 @@ const integrations={
  email:{name:"Email (SMTP)",guide:"https://docs.python.org/3/library/smtplib.html",help:"Enter an authenticated SMTP server. TLS is required."},
 } as const;
 type Provider=keyof typeof integrations;
-function Integration({provider,config,onSaved}:{provider:Provider;config:Config;onSaved:()=>void}) {
+export function Integration({provider,config,onSaved}:{provider:Provider;config:Config;onSaved:()=>void}) {
  const info=integrations[provider];
- const [enabled,setEnabled]=useState(!!config.enabled),[target,setTarget]=useState(config.target||""),
+ const privateTarget=provider==="ntfy"||provider==="pushover";
+ const [enabled,setEnabled]=useState(!!config.enabled),[target,setTarget]=useState(privateTarget?"":config.target||""),
   [url,setUrl]=useState(config.url||""),[token,setToken]=useState(""),[message,setMessage]=useState("");
  const [host,setHost]=useState(config.smtp_host||""),[port,setPort]=useState(config.smtp_port||587),
   [username,setUsername]=useState(config.smtp_username||""),[from,setFrom]=useState(config.smtp_from||"");
- useEffect(()=>{setEnabled(!!config.enabled);setTarget(config.target||"");setUrl(config.url||"");setToken("");
-  setHost(config.smtp_host||"");setPort(config.smtp_port||587);setUsername(config.smtp_username||"");setFrom(config.smtp_from||"")},[config]);
+ useEffect(()=>{setEnabled(!!config.enabled);setTarget(privateTarget?"":config.target||"");setUrl(config.url||"");setToken("");
+  setHost(config.smtp_host||"");setPort(config.smtp_port||587);setUsername(config.smtp_username||"");setFrom(config.smtp_from||"")},[config,privateTarget]);
  async function act(test:boolean) {
   try{await waitForOperation(()=>apiRequest("settings/notifications/"+provider+(test?"/test":""),test?"POST":"PUT",
    test?{}:{enabled,target,url,token,smtp_host:host,smtp_port:port,smtp_username:username,smtp_from:from}));
@@ -64,7 +65,9 @@ function Integration({provider,config,onSaved}:{provider:Provider;config:Config;
  <Flex justify="space-between"><Heading size="md">{info.name}</Heading><Text color="fg.muted">{config.configured?"Configured":"Not configured"}</Text></Flex>
  <Text>{info.help} <a href={info.guide} target="_blank" rel="noopener noreferrer">Setup guide ↗</a></Text>
  <Switch checked={enabled} onChange={setEnabled}>Enable integration</Switch>
- {hasTarget&&<label>{targetLabel}<Input value={target} onChange={e=>setTarget(e.target.value)}/></label>}
+ {hasTarget&&(privateTarget
+  ?<PasswordField label={targetLabel+(config.configured?" · leave blank to keep":"")} value={target} set={setTarget} required={false} autoComplete="new-password"/>
+  :<label>{targetLabel}<Input value={target} onChange={e=>setTarget(e.target.value)}/></label>)}
  {(provider==="gotify"||provider==="ntfy")&&<label>Server URL{provider==="ntfy"?" (optional)":""}<Input type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder={provider==="ntfy"?"https://ntfy.sh":"https://gotify.example.com"}/></label>}
  {provider==="email"&&<>
  <label>SMTP host<Input value={host} onChange={e=>setHost(e.target.value)}/></label>

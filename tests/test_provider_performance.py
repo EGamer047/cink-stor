@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from app import notification_providers as notices
 from app.path_index import PathIndex
+import test_foundation as foundation
 
 
 class PathIndexTests(unittest.TestCase):
@@ -72,3 +73,26 @@ class NotificationTests(unittest.TestCase):
             client.starttls.assert_called_once()
             client.login.assert_called_once_with("user", "password")
             client.send_message.assert_called_once()
+
+
+class NotificationSettingsTests(unittest.TestCase):
+    setUp = foundation.Foundation.setUp
+
+    def test_private_targets_are_redacted_and_preserved_on_edit(self):
+        from app import main
+        with foundation.server() as request:
+            for provider, target, token in (("ntfy", "private-topic", ""),
+                                             ("pushover", "private-user-key", "private-app-token")):
+                url = "/api/settings/notifications/" + provider
+                request("PUT", url, json={"enabled": True, "target": target, "token": token}).raise_for_status()
+                settings = request("GET", "/api/settings").json()["notifications"][provider]
+                self.assertTrue(settings["configured"])
+                self.assertEqual(settings["target"], "")
+                self.assertNotIn(target, str(settings))
+                if token:
+                    self.assertNotIn(token, str(settings))
+                request("PUT", url, json={"enabled": False}).raise_for_status()
+                saved = main.notification_config()[provider]
+                self.assertEqual(saved["target"], target)
+                self.assertEqual(saved["token"], token)
+                self.assertTrue(notices.configured(provider, saved))

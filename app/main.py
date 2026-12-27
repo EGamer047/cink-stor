@@ -2525,10 +2525,7 @@ def settings(request: Request):
             'profile':preference('profile' if user["id"] == 1 else f'profile:{user["id"]}',
                                  {'display_name':'Owner' if user["id"] == 1 else user["username"],'email':''}),
             'notification_types':preference('notification_types',DEFAULT_NOTICE_TYPES),
-            'notifications':{k:{'enabled':v.get('enabled',False),'configured':notification_providers.configured(k, v),
-                'target':v.get('target',''),'url':v.get('url',''), 'smtp_host':v.get('smtp_host',''),
-                'smtp_port':v.get('smtp_port',587),'smtp_username':v.get('smtp_username',''),
-                'smtp_from':v.get('smtp_from','')} for k,v in notices.items()},
+            'notifications':{k:notification_providers.public_config(k, v) for k,v in notices.items()},
             'version':app.version}
 
 
@@ -2668,6 +2665,8 @@ def notice_settings(provider: str, data: NoticeSettings):
         config = data.model_dump()
         if not config['token']:
             config['token'] = configs.get(provider, {}).get('token', '')
+        if provider in notification_providers.PRIVATE_TARGETS and not config['target']:
+            config['target'] = configs.get(provider, {}).get('target', '')
         try:
             notification_providers.validate(provider, config)
         except ValueError as exc:

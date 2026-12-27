@@ -8,6 +8,16 @@ from urllib.parse import quote, urlsplit
 import requests
 
 PROVIDERS = frozenset(("telegram", "gotify", "discord", "slack", "teams", "ntfy", "pushover", "email"))
+PRIVATE_TARGETS = frozenset(("ntfy", "pushover"))
+
+
+def public_config(provider, config):
+    """Return editable settings without credentials or private destination keys."""
+    return {"enabled": config.get("enabled", False), "configured": configured(provider, config),
+            "target": "" if provider in PRIVATE_TARGETS else config.get("target", ""),
+            "url": config.get("url", ""), "smtp_host": config.get("smtp_host", ""),
+            "smtp_port": config.get("smtp_port", 587), "smtp_username": config.get("smtp_username", ""),
+            "smtp_from": config.get("smtp_from", "")}
 
 
 def service_url(value, https=False):
