@@ -85,6 +85,10 @@ def validate_bindings(bindings: dict[str, str]) -> dict[str, str]:
     # Older clients may still submit the two retired settings shortcuts.
     # Ignore only those known IDs, and continue validating all current actions.
     bindings = {key: value for key, value in bindings.items() if key not in RETIRED_ACTIONS}
+    # Older open tabs can save without the newly introduced settings actions.
+    missing = set(DEFAULTS) - set(bindings)
+    if missing and missing <= {"settings_security", "settings_network"}:
+        bindings = complete_bindings(bindings)
     if set(bindings) != set(DEFAULTS):
         raise ValueError("Provide exactly the supported shortcut actions.")
     result = {}

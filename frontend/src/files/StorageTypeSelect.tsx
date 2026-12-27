@@ -28,17 +28,22 @@ function StorageIcon({id}:{id:string}) {
 export function StorageTypeSelect({value,onChange}:{value:string;onChange:(value:string)=>void}) {
  const id=useId(), root=useRef<HTMLDivElement>(null), trigger=useRef<HTMLButtonElement>(null), list=useRef<HTMLDivElement>(null);
  const [open,setOpen]=useState(false),[active,setActive]=useState(0);
+ const [scrollHints,setScrollHints]=useState({above:false,below:false});
+ function updateScrollHints(){const el=list.current;if(!el)return;const above=el.scrollTop>1,below=el.scrollTop+el.clientHeight<el.scrollHeight-6;setScrollHints(prev=>prev.above===above&&prev.below===below?prev:{above,below})}
  const selected=storageTypes.find(s=>s.id===value)||storageTypes[0];
  function show(){setActive(Math.max(0,storageTypes.findIndex(s=>s.id===value)));setOpen(true)}
  function close(focus=false){setOpen(false);if(focus)trigger.current?.focus()}
  function choose(index:number){onChange(storageTypes[index].id);close(true)}
- useEffect(()=>{if(!open)return;list.current?.focus();},[open]);
+ useEffect(()=>{if(!open)return;const el=list.current;if(!el)return;el.focus();updateScrollHints();const observer=new ResizeObserver(updateScrollHints);observer.observe(el);return()=>observer.disconnect();},[open]);
  useEffect(()=>{
   const menu=list.current, option=document.getElementById(id+"-option-"+active);
   if(!open||!menu||!option)return;
   const bounds=menu.getBoundingClientRect(), item=option.getBoundingClientRect();
-  if(item.top<bounds.top)menu.scrollTop-=bounds.top-item.top;
+  if(active===0)menu.scrollTop=0;
+  else if(active===storageTypes.length-1)menu.scrollTop=menu.scrollHeight;
+  else if(item.top<bounds.top)menu.scrollTop-=bounds.top-item.top;
   else if(item.bottom>bounds.bottom)menu.scrollTop+=item.bottom-bounds.bottom;
+  updateScrollHints();
  },[active,id,open]);
  useEffect(()=>{
   if(!open)return;
@@ -59,10 +64,14 @@ export function StorageTypeSelect({value,onChange}:{value:string;onChange:(value
    onClick={()=>open?close():show()} onKeyDown={e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();show()}}}>
    <StorageIcon id={selected.id}/><span id={id+"-value"}>{selected.name}</span><svg className="storage-chevron" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6"/></svg>
   </button>
-  {open&&<div id={id+"-list"} ref={list} role="listbox" aria-labelledby={id+"-label"} aria-activedescendant={id+"-option-"+active} tabIndex={-1} className="storage-type-menu" onKeyDown={keys}>
+  {open&&<div className="storage-type-popup">
+   <div id={id+"-list"} ref={list} role="listbox" aria-labelledby={id+"-label"} aria-activedescendant={id+"-option-"+active} tabIndex={-1} className="storage-type-menu" onKeyDown={keys} onScroll={updateScrollHints}>
    {storageTypes.map((s,i)=><div key={s.id} id={id+"-option-"+i} role="option" aria-selected={value===s.id} className={active===i?"active":""} onMouseMove={()=>setActive(i)} onClick={()=>choose(i)}>
-    <StorageIcon id={s.id}/><span>{s.name}<small>{s.group}</small></span>{value===s.id&&<span className="storage-check" aria-hidden="true">✓</span>}
+    <StorageIcon id={s.id}/><span>{s.name}<small>{s.group}</small></span>{value===s.id&&<span className="storage-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeWidth="1.5"/><circle cx="10" cy="10" r="3.5" fill="currentColor"/></svg></span>}
    </div>)}
+  </div>
+  {scrollHints.above&&<span className="storage-scroll-hint storage-scroll-up" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg></span>}
+  {scrollHints.below&&<span className="storage-scroll-hint storage-scroll-down" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></span>}
   </div>}
  </div>;
 }

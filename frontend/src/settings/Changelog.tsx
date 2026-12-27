@@ -37,6 +37,6 @@ export function Changelog() {
      </div>
     </details>
    </Box>)}
-  {data&&data.releases.length>0&&<Pagination size={size} page={page} total={data.releases.length} sizes={[10,20,50]} onSize={n=>{setSize(n);setPage(0)}} onPage={setPage}/>}
+  {data&&data.releases.length>0&&<Pagination size={size} page={page} total={data.releases.length} sizes={[5,10,20]} onSize={n=>{setSize(n);setPage(0)}} onPage={setPage}/>}
  </Stack>;
 }

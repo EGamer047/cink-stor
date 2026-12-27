@@ -98,7 +98,12 @@
       if(role==="network")el("small","Administrators always retain access to network-managed rules.",roleGroup,"access-hint");
       const userGroup=el("fieldset","",limits,"access-user-group"); el("legend","Individual users",userGroup);
       const userInputs=new Map();
-      for(const account of accounts){
+      const sortedAccounts=[...accounts].sort((a,b)=>{
+        if(a.id===current_user_id)return b.id===current_user_id?0:1;
+        if(b.id===current_user_id)return -1;
+        return a.username.localeCompare(b.username,undefined,{sensitivity:"base",numeric:true})||a.id-b.id;
+      });
+      for(const account of sortedAccounts){
         if(kind==="source"&&account.role==="general")continue;
         const card=el("label","",userGroup,"access-choice access-user");
         const n=input(card,"checkbox",account.id===current_user_id||policy.users.includes(account.id)); n.disabled=account.id===current_user_id; userInputs.set(account.id,n);

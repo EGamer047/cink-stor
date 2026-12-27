@@ -406,3 +406,8 @@ html .cink-react .jobs-table .action-group .icon-action {
   min-height:40px;
  }
 }
+
+/* Use the dialog's right inset for progress content on narrow screens. */
+@media (max-width: 600px) {
+ dialog.live-progress-dialog .dashboard-dialog-body { margin-right: -20px; }
+}

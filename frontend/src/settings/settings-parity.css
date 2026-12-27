@@ -145,7 +145,7 @@ html[data-cink-theme="light"] .settings-log-list .settings-log-badge.success {
 }
 
 .react-settings-layout .settings-search-field { max-width: 360px; }
-.react-settings-layout .settings-search-field input { margin-top: 5px; width: 100%; }
+.react-settings-layout .settings-search-field input { margin-top: 10px; width: 100%; }
 .settings-log-filters {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
@@ -454,3 +454,6 @@ html[data-cink-theme] .react-settings-layout .settings-group {
 html[data-cink-theme] .react-settings-layout .react-settings-tabs button {
   font-weight: 500;
 }
+
+/* Settings search spacing, including the later theme styles above. */
+.react-settings-layout .settings-search-field input { margin-top: 10px; }

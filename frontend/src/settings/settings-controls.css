@@ -44,7 +44,7 @@
 .react-modal .role-permission-options input[type=radio] { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; }
 .role-permission-options label.selected { color: var(--cink-accent, var(--mint)); border-color: currentColor; background: color-mix(in srgb,var(--cink-accent, var(--mint)) 10%,transparent); font-weight: 600; }
 .role-permission-options label:focus-within { outline: 2px solid var(--cink-accent, var(--mint)); outline-offset: 2px; }
-.security-controls { margin-top: 0; padding-top: 20px; gap: 0 !important; }
+.security-controls { margin-top: -10px; padding-top: 20px; gap: 0 !important; }
 #settings-panel .security-controls .resource-access-controls { margin: 0; }
 .security-controls > .settings-control-card { margin-top: 14px; }
 #settings-panel .security-controls .critical-verification { margin-top: 0; margin-bottom: 0; }

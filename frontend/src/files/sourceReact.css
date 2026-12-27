@@ -100,3 +100,26 @@ dialog.wait-dialog .wait-content { display: flex; align-items: center; gap: 14px
 .source-card .source-badge.paused { background: color-mix(in srgb,var(--gold) 16%,var(--card)); color: var(--gold); padding: 3px 9px; border: 0; border-radius: 20px; font-weight: 600; font-size: inherit; }
 [data-theme=windows95] .source-card .source-badge.paused { background: #d4d0c8; color: #000080; border-radius: 0; }
 .source-editor .source-password > button { top: 26px; bottom: auto; }
+
+/* Provider list only. Keep scrolling available to touch, wheel and keyboard users. */
+.storage-type-popup {
+ position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 5;
+ border: 1px solid var(--edge); border-radius: 8px; background: var(--card);
+ box-shadow: 0 12px 28px #0005;
+}
+.storage-type-popup .storage-type-menu {
+ position: static; display: grid; max-height: min(300px,42vh); overflow: auto;
+ scrollbar-width: none; border: 0; box-shadow: none; border-radius: inherit;
+}
+.storage-type-popup .storage-type-menu::-webkit-scrollbar { display: none; }
+.storage-check svg { display: block; width: 18px; height: 18px; }
+.storage-scroll-hint {
+ position: absolute; inset-inline: 0; display: flex; justify-content: center;
+ pointer-events: none; color: var(--soft);
+}
+.storage-scroll-up { top: 0; background: linear-gradient(var(--card),transparent); }
+.storage-scroll-down { bottom: 0; background: linear-gradient(transparent,var(--card)); }
+.storage-scroll-hint svg {
+ width: 16px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8;
+ stroke-linecap: round; stroke-linejoin: round;
+}

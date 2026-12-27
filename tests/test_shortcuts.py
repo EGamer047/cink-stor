@@ -32,6 +32,19 @@ class ShortcutValidation(unittest.TestCase):
         self.assertEqual(upgraded["sidebar"], DEFAULTS["sidebar"])
         self.assertEqual(validate_bindings(upgraded), upgraded)
 
+    def test_new_settings_shortcuts_preserve_existing_bindings_and_conflicts(self):
+        self.assertEqual(DEFAULTS["settings_security"], "s e")
+        self.assertEqual(DEFAULTS["settings_network"], "s w")
+        old = {key: value for key, value in DEFAULTS.items()
+               if key not in {"settings_security", "settings_network"}}
+        self.assertEqual(validate_bindings(old), DEFAULTS)
+        old["search"] = "s e"
+        upgraded = complete_bindings(old)
+        self.assertEqual(upgraded["search"], "s e")
+        self.assertEqual(upgraded["settings_security"], "")
+        self.assertEqual(upgraded["settings_network"], "s w")
+        self.assertEqual(validate_bindings(upgraded), upgraded)
+
     def test_normalization(self):
         result = validate_bindings({**DEFAULTS, "add_directory": "", "add_source": "",
                                     "search": "A+D", "shortcuts": "A+S"})
