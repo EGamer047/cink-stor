@@ -9,6 +9,7 @@ import {Box,Button,Text,Stack,Flex,Input,Heading} from "@chakra-ui/react";
 import {apiRequest} from "../api";
 import {NoticeTypes} from "./NoticeTypes";
 import {FeatureIcon} from "../FeatureIcon";
+import {NotificationProviderIcon} from "./NotificationProviderIcon";
 import "./feature-settings.css";
 const EMPTY_TYPES:string[]=[];
 function deliveryLabel(value:string){return value.replace(/[_:-]+/g," ").replace(/\b\w/g,c=>c.toUpperCase())}
@@ -62,7 +63,10 @@ export function Integration({provider,config,onSaved}:{provider:Provider;config:
  const secretLabel=["discord","slack","teams"].includes(provider)?"Webhook URL":provider==="email"?"SMTP password":
   provider==="ntfy"?"Access token (optional)":"Token";
  return <Box as="form" className="box notice-form" onSubmit={e=>{e.preventDefault();void act(false)}}><Stack gap="3">
- <Flex justify="space-between"><Heading size="md">{info.name}</Heading><Text color="fg.muted">{config.configured?"Configured":"Not configured"}</Text></Flex>
+ <Flex className="notification-provider-heading" justify="space-between" align="center" gap="3" wrap="wrap">
+  <Flex align="center" gap="3" minWidth="0"><NotificationProviderIcon provider={provider}/><Heading size="md">{info.name}</Heading></Flex>
+  <Text color="fg.muted" fontSize="sm">{config.configured?"Configured":"Not configured"}</Text>
+ </Flex>
  <Text>{info.help} <a href={info.guide} target="_blank" rel="noopener noreferrer">Setup guide ↗</a></Text>
  <Switch checked={enabled} onChange={setEnabled}>Enable integration</Switch>
  {hasTarget&&(privateTarget

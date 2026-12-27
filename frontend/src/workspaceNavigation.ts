@@ -4,6 +4,11 @@ import {prefetchWorkspacePage} from "./routeChunks";
 
 // Intercept normal workspace links while preserving new-tab and external behavior.
 export function installWorkspaceNavigation() {
+ let hoverTimer:number|undefined;
+ let hoverLink:HTMLAnchorElement|null=null;
+ const clearHover=()=>{window.clearTimeout(hoverTimer);hoverTimer=undefined;hoverLink=null};
+ const navigationLink=(target:EventTarget|null)=>target instanceof Element
+  ?target.closest<HTMLAnchorElement>("nav[aria-label='Workspace'] a[href]"):null;
  const click=(event:MouseEvent)=>{
   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   const link=(event.target as Element|null)?.closest<HTMLAnchorElement>("a[href]");
@@ -19,15 +24,27 @@ export function installWorkspaceNavigation() {
   window.scrollTo(0,0);
  };
  const warm=(event:Event)=>{
-  const link=(event.target as Element|null)?.closest<HTMLAnchorElement>("nav[aria-label='Workspace'] a[href]");
+  const link=navigationLink(event.target);
   if(link)prefetchWorkspacePage(new URL(link.href).pathname.split("/")[2]);
  };
+ const enter=(event:Event)=>{
+  const link=navigationLink(event.target);
+  if(!link||link===hoverLink)return;
+  clearHover();hoverLink=link;
+  hoverTimer=window.setTimeout(()=>{prefetchWorkspacePage(new URL(link.href).pathname.split("/")[2])},150);
+ };
+ const leave=(event:PointerEvent)=>{
+  if(hoverLink&&navigationLink(event.relatedTarget)!==hoverLink)clearHover();
+ };
  document.addEventListener("click",click);
- document.addEventListener("pointerover",warm);
+ document.addEventListener("pointerover",enter);
+ document.addEventListener("pointerout",leave);
  document.addEventListener("focusin",warm);
  return()=>{
+  clearHover();
   document.removeEventListener("click",click);
-  document.removeEventListener("pointerover",warm);
+  document.removeEventListener("pointerover",enter);
+  document.removeEventListener("pointerout",leave);
   document.removeEventListener("focusin",warm);
  };
 }

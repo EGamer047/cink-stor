@@ -1,7 +1,11 @@
 // Share imports between navigation prefetch and React's lazy components.
-const files = () => import("./files");
-const settings = () => import("./settings");
-const users = () => import("./users");
+function cachedImport<T>(load:()=>Promise<T>) {
+ let pending:Promise<T>|undefined;
+ return ()=>pending ??= load().catch(error=>{pending=undefined;throw error});
+}
+const files = cachedImport(() => import("./files"));
+const settings = cachedImport(() => import("./settings"));
+const users = cachedImport(() => import("./users"));
 
 export function prefetchWorkspacePage(page: string) {
  const load = page === "directories" || page === "sources" || page === "files" ? files
