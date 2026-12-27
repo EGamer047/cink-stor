@@ -82,3 +82,10 @@
   .resource-policy-overview .resource-policy-refresh { width: 38px; }
   .resource-policy-overview .settings-table-wrap :is(th,td) { padding: 9px; }
 }
+
+.role-actions .role-icon-action {display:inline-grid;place-items:center;width:34px;height:34px;min-width:34px;padding:7px}
+.role-icon-action svg {width:18px;height:18px}
+.role-actions .role-delete-action {color:var(--red)}
+.resource-policy-subjects {display:grid;gap:5px}
+.resource-policy-subjects > div {display:grid;grid-template-columns:minmax(100px,auto) 1fr;gap:3px 10px;align-items:baseline}
+@media(max-width:600px){.resource-policy-subjects > div {grid-template-columns:1fr}}

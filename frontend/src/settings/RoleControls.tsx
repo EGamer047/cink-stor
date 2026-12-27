@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useState} from "react";
 import {apiRequest} from "../api";
 import {Modal} from "../Modal";
+import {notify} from "../notifications";
 import type {PermissionMap} from "../access";
 
 export type RoleDefinition={id:string;name:string;builtin:boolean;permissions:PermissionMap};
@@ -14,17 +15,17 @@ export function ResourcePolicyOverview() {
  const load=useCallback(async()=>{try{const d=await apiRequest<{policies:Policy[]}>("security/resource-policies");setPolicies(d.policies);setError("")}catch(e){setError((e as Error).message)}},[]);
  useEffect(()=>{void load()},[load]);
  return <section className="settings-control-card resource-policy-overview" aria-labelledby="resource-policy-heading">
-  <header className="settings-control-header"><h3 id="resource-policy-heading">Custom configured resource access</h3><button type="button" className="resource-policy-refresh" aria-label="Refresh custom resource access" title="Refresh custom resource access" onClick={()=>void load()}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 9a8 8 0 0 1 13-3L20 8M4 16l1.5 2a8 8 0 0 0 13-3"/></svg></button></header>
+  <header className="settings-control-header"><h3 id="resource-policy-heading">Custom configured resource access</h3><button type="button" className="resource-policy-refresh" aria-label="Refresh custom resource access" title="Refresh custom resource access" onClick={()=>void load()}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5"/></svg></button></header>
   {error&&<p role="alert">{error}</p>}
   {!policies&&!error&&<p role="status">Loading access rules…</p>}
   {policies?.length===0&&<p className="info-note">No non-default access rules are configured.</p>}
   {!!policies?.length&&<div className="settings-table-wrap"><table><thead><tr><th scope="col">Resource</th><th scope="col">Type</th><th scope="col">Allowed access</th></tr></thead><tbody>{policies.map(p=><tr key={p.kind+":"+p.id}>
    <th scope="row">{p.name}</th><td>{kindLabels[p.kind]||p.kind}</td>
    <td><div className="resource-policy-subjects">{p.policy.everyone?<span>Everyone</span>:<>
-    {!!p.policy.roles?.length&&<div><strong>Roles</strong><span>{p.policy.roles.map(r=>p.role_names?.[r]||r).join(", ")}</span></div>}
-    {!!p.policy.users?.length&&<div><strong>Users</strong><span>{p.policy.users.map(u=>p.user_names?.[String(u)]||"User #"+u).join(", ")}</span></div>}
+    {!!p.policy.roles?.length&&<div><strong>Roles with access</strong><span>{p.policy.roles.map(r=>p.role_names?.[r]||r).join(", ")}</span></div>}
+    {!!p.policy.users?.length&&<div><strong>Individual users with access</strong><span>{p.policy.users.map(u=>p.user_names?.[String(u)]||"User #"+u).join(", ")}</span></div>}
     {!p.policy.roles?.length&&!p.policy.users?.length&&<span>No explicit users or roles</span>}
-    {p.policy.authority&&<div><strong>Managed by</strong><span>{p.policy.authority==="admin"?"Administrators":p.policy.authority==="network"?"Network managers":p.policy.authority}</span></div>}
+    {p.policy.authority&&<div><strong>Policy set by</strong><span>{p.policy.authority==="admin"?"An administrator":p.policy.authority==="network"?"A network manager":p.policy.authority}</span></div>}
    </>}</div></td>
   </tr>)}</tbody></table></div>}
  </section>;
@@ -45,7 +46,7 @@ export function RoleControls() {
  async function remove(){
   if(!deleting)return;setBusy(true);setError("");
   try{await apiRequest("security/roles/"+encodeURIComponent(deleting.id),"DELETE");setDeleting(null);setNotice("Role deleted.");await load()}
-  catch(e){setError((e as Error).message)}finally{setBusy(false)}
+  catch(e){const message=(e as Error).message;setError(message);notify(message,"warning")}finally{setBusy(false)}
  }
  const permissionGroups=[
   {name:"Application areas",items:data?.permissions.filter(p=>!p.id.startsWith("settings."))||[]},
@@ -62,7 +63,7 @@ export function RoleControls() {
   <div className="role-list">{data?.roles.map(r=><article className="role-list-row" key={r.id}>
    <span className="role-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-5"/></svg></span>
    <div className="role-description"><strong>{r.name}</strong><small>{r.builtin?"Built-in role":Object.keys(r.permissions).length+" permissions · Custom role"}</small></div>
-   {!r.builtin&&<div className="role-actions"><button type="button" onClick={()=>edit(r)}>Edit</button><button type="button" onClick={()=>{setDeleting(r);setError("");setNotice("")}}>Delete</button></div>}
+   {!r.builtin&&<div className="role-actions"><button type="button" className="role-icon-action" aria-label={"Edit "+r.name} title="Edit role" onClick={()=>edit(r)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m4 20 4-1 12-12-3-3L5 16zM14 7l3 3"/></svg></button><button type="button" className="role-icon-action role-delete-action" aria-label={"Delete "+r.name} title="Delete role" onClick={()=>{setDeleting(r);setError("");setNotice("")}}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>}
   </article>)}</div>
   {editing&&<Modal wide title={editing==="new"?"Create role":"Edit role"} onClose={()=>{if(!busy){setEditing(null);setError("")}}}>
    <form className="role-editor" onSubmit={e=>{e.preventDefault();void save()}}>
@@ -79,6 +80,6 @@ export function RoleControls() {
     {error&&<p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy?"Saving…":"Save role"}</button></footer>
    </form>
   </Modal>}
-  {deleting&&<Modal title="Delete role?" onClose={()=>{if(!busy)setDeleting(null)}}><p>Delete {deleting.name}? Roles assigned to users cannot be deleted.</p>{error&&<p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>setDeleting(null)}>Cancel</button><button type="button" className="danger" disabled={busy} onClick={()=>void remove()}>Delete role</button></footer></Modal>}
+  {deleting&&<Modal title="Delete role?" onClose={()=>{if(!busy){setDeleting(null);setError("")}}}><p>Delete {deleting.name}? Roles assigned to users cannot be deleted.</p>{error&&<p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>{setDeleting(null);setError("")}}>Cancel</button><button type="button" className="danger" disabled={busy} onClick={()=>void remove()}>Delete role</button></footer></Modal>}
  </section>;
 }

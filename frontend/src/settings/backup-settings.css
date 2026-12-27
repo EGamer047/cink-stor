@@ -66,10 +66,10 @@
  grid-template-columns: 20px minmax(0,1fr);
  align-items: start;
  gap: 10px;
- background: #292b30;
- color: #fff;
+ background: color-mix(in srgb, var(--gold, #f7bd67) 10%, var(--card));
+ color: var(--ink);
 }
-.backup-password-warning > svg { width: 20px; height: 20px; color: #f7bd67; margin-top: 1px; }
-.react-settings-layout .backup-password-warning p { color: #fff !important; margin: 0; }
+.backup-password-warning > svg { width: 20px; height: 20px; color: var(--gold, #f7bd67); margin-top: 1px; }
+.react-settings-layout .backup-password-warning p { color: inherit !important; margin: 0; }
 .backup-password-warning > div { min-width: 0; }
 .backup-password-warning > div > :last-child { margin-top: 4px; line-height: 1.5; }

@@ -9,7 +9,7 @@ import {setThemePreference} from "../theme";
 const paths:Record<string,string>={
  tools:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
  down:"M6 9l6 6 6-6",search:"M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6",
- theme:"M21 14A10 10 0 0 1 10 3a9.5 9.5 0 0 0 11 11",
+ theme:"M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13z",
  sun:"M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
  profile:"M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c0-8 16-8 16 0",
  logout:"M10 4H4v16h6m5-12 4 4-4 4m-7-4h11",

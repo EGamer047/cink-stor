@@ -11,6 +11,7 @@ import {NoticeTypes} from "./NoticeTypes";
 import {FeatureIcon} from "../FeatureIcon";
 import {NotificationProviderIcon} from "./NotificationProviderIcon";
 import "./feature-settings.css";
+import "./notification-fields.css";
 const EMPTY_TYPES:string[]=[];
 function deliveryLabel(value:string){return value.replace(/[_:-]+/g," ").replace(/\b\w/g,c=>c.toUpperCase())}
 function DeliveryHistory(){

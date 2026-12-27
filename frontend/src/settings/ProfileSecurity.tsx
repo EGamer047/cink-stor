@@ -40,8 +40,8 @@ export function ProfileSecurity({session,onSaved,identity,canEditIdentity=true}:
  <Password label="Confirm password" value={password} set={setPassword}/><Button className="primary" type="submit" alignSelf="start">Save username</Button></Stack></fieldset></form>
  </Box>
  <Box className="box account-security"><Stack gap="3"><h3>Account security</h3>
- <Flex gap="2" wrap="wrap"><Button variant="outline" onClick={()=>{setNewName(session.username||"");setMode("password")}}><ActionIcon path="M12 3l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM9 12l2 2 4-5"/>Change password</Button><Button variant="outline" onClick={()=>window.dispatchEvent(new Event("cink-signout"))}><ActionIcon path="M10 4H4v16h6m5-12 4 4-4 4m-7-4h11"/>Sign out</Button></Flex>
- <hr/><Text fontWeight="bold">Authenticator MFA · {session.mfa_enabled?"Enabled":"Disabled"}</Text>
+ <Flex className="profile-account-actions" gap="2" wrap="wrap"><Button variant="outline" onClick={()=>{setNewName(session.username||"");setMode("password")}}><ActionIcon path="M12 3l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM9 12l2 2 4-5"/>Change password</Button><Button variant="outline" onClick={()=>window.dispatchEvent(new Event("cink-signout"))}><ActionIcon path="M10 4H4v16h6m5-12 4 4-4 4m-7-4h11"/>Sign out</Button></Flex>
+ <hr/><Text className="profile-mfa-status" fontWeight="bold">Authenticator MFA · {session.mfa_enabled?"Enabled":"Disabled"}</Text>
  <Flex gap="2"><Button variant="outline" onClick={()=>setMode(session.mfa_enabled?"disable":"setup")}><ActionIcon path="M12 3l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM9 12l2 2 4-5"/>{session.mfa_enabled?"Disable MFA":"Set up MFA"}</Button>
  {session.mfa_enabled&&<Button variant="outline" onClick={()=>setMode("devices")}><ActionIcon path="M4 10a8 8 0 1 1 2 8M4 4v6h6"/>Forget trusted devices</Button>}</Flex><Text className="info-note">Use a time-based authenticator and one-time recovery codes.</Text></Stack></Box>
  {message&&!mode&&<Text role="status">{message}</Text>}

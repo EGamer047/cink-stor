@@ -626,7 +626,7 @@ async def lifespan(app):
         SHUTTING_DOWN = False
     DB, MOUNTS, CIPHER = load_config()
     initialize(DB, CIPHER)
-    global_network.configure(preference("global_bandwidth_kib", 0))
+    global_network.restore(preference)
     with db() as c:
         log_retention.prune(c)
     if not preference("backup_notice_types_initialized", False):

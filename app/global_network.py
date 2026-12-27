@@ -72,5 +72,11 @@ def configure(rate_kib):
     global_limiter.configure(rate_kib)
 
 
+def restore(preference):
+    """Apply saved settings, including limits disabled without losing their rate."""
+    rate = preference("global_bandwidth_kib", 0)
+    configure(rate if preference("global_bandwidth_enabled", bool(rate)) else 0)
+
+
 def current_rate():
     return global_limiter.current_rate()

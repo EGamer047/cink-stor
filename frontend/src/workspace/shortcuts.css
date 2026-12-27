@@ -51,7 +51,7 @@ html .cink-react.cink-react.cink-react .header-tools-menu > div > button:hover,
 html .cink-react.cink-react.cink-react .header-tools-menu button:focus-visible {background:var(--hover)!important}
 .header-tools-menu > button > svg,.header-tools-menu > div > button > svg {width:19px!important;height:19px!important;flex:none;color:var(--soft)}
 .header-tools-menu .tool-label {flex:1}
-.header-tools-menu .tool-avatar {display:grid;place-items:center;width:19px;height:19px;overflow:hidden;border-radius:50%;flex:none}
+.header-tools-menu .tool-avatar {display:grid;place-items:center;width:19px;height:19px;overflow:hidden;border-radius:4px;flex:none}
 .header-tools-menu .tool-avatar .profile-avatar {width:19px!important;height:19px!important}
 .header-tools-menu .cink-tour-help,.header-tools-menu .notice-anchor {display:block}
 .header-tools-menu .notice-count {position:static;display:inline-grid;margin-left:auto}
