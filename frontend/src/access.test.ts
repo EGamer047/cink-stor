@@ -6,7 +6,7 @@ describe("workspace access",()=>{
   expect(canOpenPage("general","directories","")).toBe(false);
   expect(canOpenPage("network","sources","")).toBe(true);
   expect(canOpenPage("network","users","")).toBe(false);
-  expect(settingsTabsForRole("general")).toEqual(["Profile","Theme"]);
+  expect(settingsTabsForRole("general")).toEqual(["Profile"]);
   expect(settingsTabsForRole("admin")).toContain("Security");
  });
  it("limits custom roles to granted pages and tabs",()=>{
@@ -22,5 +22,12 @@ describe("workspace access",()=>{
  });
  it("lands on a permitted settings tab when no workspace page is granted",()=>{
   expect(firstAccessiblePage({role:"custom:1",permissions:{"settings.network":"read"}})).toBe("/ui/settings#network");
+ });
+ it("groups moved settings and preserves legacy links",()=>{
+  const permissions={"settings.general":"read","settings.theme":"write"} as const;
+  expect(settingsTabsForRole("custom:1",permissions)).toEqual(["All settings","Profile","App details"]);
+  expect(canOpenPage("custom:1","settings","#general",permissions)).toBe(true);
+  expect(canOpenPage("custom:1","settings","#theme",permissions)).toBe(true);
+  expect(settingsTabsForRole("custom:1",{"settings.details":"read"})).toEqual(["All settings","App details"]);
  });
 });

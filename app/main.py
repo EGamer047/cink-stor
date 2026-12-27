@@ -2638,12 +2638,13 @@ def run_detail(rid: str):
 @app.get('/api/status')
 def status(request: Request):
     user = request.state.user
+    rate = global_network.current_rate()
     with db() as c:
         if custom_roles.custom(user["role"]):
             grants = custom_roles.grants(c, user["role"])
             if not (custom_roles.permits(grants, "sync") or custom_roles.permits(grants, "dashboard")):
                 return {'active': [], 'progress': {}, 'timezone': app_timezone(), 'traffic': [0] * 60,
-                        'sample_time': int(time.time())}
+                        'sample_time': int(time.time()), 'global_bandwidth_kib': rate}
         with GUARD:
             visible_active = [jid for jid in LOCKS if job_access.visible(c, jid)]
             with PROGRESS_LOCK:
@@ -2658,7 +2659,8 @@ def status(request: Request):
         for ts,size in PAYLOAD_TRAFFIC:
             age=now-ts
             if 0<=age<60: samples[59-age]+=size
-    return {'active':active,'progress':progress,'timezone':app_timezone(),'traffic':samples,'sample_time':now}
+    return {'active':active,'progress':progress,'timezone':app_timezone(),'traffic':samples,'sample_time':now,
+            'global_bandwidth_kib':rate}
 
 @app.get('/api/dashboard')
 def dashboard_overview(period: Literal["today", "week"] = "today"):

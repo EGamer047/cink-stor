@@ -14,6 +14,7 @@ import {readClockPreferences,saveClockPreferences,type ClockPreferences} from ".
 import type { Directory, Mount, Connection } from "../files/Directories";
 import { createPortal } from "react-dom";
 const getDisplayClock=()=>readClockPreferences()||{timezone:"UTC",clock_hours:"24",clock_date:"short"};
+import "./network-status.css";
 import "./parity.css";
 import "./parity-overrides.css";
 import "./search-storage.css";
@@ -74,6 +75,7 @@ function Icon({path,color}:{path:string;color?:string}) {
 export function WorkspaceShell({children,enabledPages=[]}:{children:ReactNode;enabledPages?:string[]}) {
  const [open,setOpen]=useState(false),[collapsed,setCollapsed]=useState(()=>localStorage.getItem("nav-collapsed")==="true");
  const [shortcutNavigating,setShortcutNavigating]=useState(false);
+ const [globalBandwidth,setGlobalBandwidth]=useState(0);
  useEffect(()=>{
   const update=(event:Event)=>setShortcutNavigating((event as CustomEvent<boolean>).detail);
   window.addEventListener("cink-shortcut-navigation-state",update);
@@ -110,8 +112,9 @@ export function WorkspaceShell({children,enabledPages=[]}:{children:ReactNode;en
 
  useEffect(()=>{
   let live=true;
-  const check=()=>{void request("status").then(()=>{if(live)setOnline(true)}).catch(()=>{if(live)setOnline(false)})};
-  check();const timer=setInterval(check,8000);return()=>{live=false;clearInterval(timer)};
+  const check=()=>{void request<{global_bandwidth_kib?:number}>("status").then(data=>{if(live){setOnline(true);setGlobalBandwidth(Number(data.global_bandwidth_kib)||0)}}).catch(()=>{if(live){setOnline(false);setGlobalBandwidth(0)}})};
+  check();const timer=setInterval(check,8000);window.addEventListener("cink-settings-change",check);
+  return()=>{live=false;clearInterval(timer);window.removeEventListener("cink-settings-change",check)};
  },[]);
  useEffect(()=>{
   let live=true;
@@ -165,8 +168,8 @@ export function WorkspaceShell({children,enabledPages=[]}:{children:ReactNode;en
  const title=current==="users"?"User management":pages.find(p=>p[0]===current)?.[1]||"Dashboard";
  return <div className={"cink-react"+(collapsed?" nav-collapsed":"")}>
   <aside id="side" className={open?"open":""}><header><img src="/static/cink.svg" width="38" height="38" alt=""/><span className="brand-label">Cink Stor</span><button ref={closeButton} id="closeMenu" aria-label="Close navigation" onClick={()=>{setOpen(false);menuButton.current?.focus()}}><CloseIcon/></button></header>
-   <nav aria-label="Workspace" onKeyDown={e=>arrowFocus(e,"a[href]")}>{[0,1,2,3,4,5].map(i=>{const [id,label]=pages[i];if(!canOpenPage(role,id,"",session?.permissions))return null;return <a key={id} href={"/ui/"+id+(id==="settings"&&role!=="admin"?"#profile":"")} title={label} aria-label={label} aria-current={current===id?"page":undefined}><Icon path={icons[id]}/><span className="nav-label">{label}</span></a>})}{role==="admin"&&<a className="nav-subitem" href="/ui/users" aria-current={current==="users"?"page":undefined} title="User management"><Icon path="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m14-6a4 4 0 0 1 4 4v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0m3-4a4 4 0 0 1 0 8"/><span className="nav-label">User management</span></a>}</nav>
-   <footer><span id="health" role="status" style={{color:online===false?"var(--red)":online?"var(--mint)":"var(--soft)"}}>{online===false?"Offline":online?"Server online":"Connecting..."}</span><small id="zone">{clockConfig?.timezone||"Loading time zone…"}</small>{version&&<small>Cink Stor v{version}</small>}</footer>
+   <nav aria-label="Workspace" onKeyDown={e=>arrowFocus(e,"a[href]")}>{[0,1,2,3,4,5].map(i=>{const [id,label]=pages[i];if(!canOpenPage(role,id,"",session?.permissions))return null;return <a key={id} href={"/ui/"+id} title={label} aria-label={label} aria-current={current===id?"page":undefined}><Icon path={icons[id]}/><span className="nav-label">{label}</span></a>})}{role==="admin"&&<a className="nav-subitem" href="/ui/users" aria-current={current==="users"?"page":undefined} title="User management"><Icon path="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m14-6a4 4 0 0 1 4 4v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0m3-4a4 4 0 0 1 0 8"/><span className="nav-label">User management</span></a>}</nav>
+   <footer><span id="health" role="status" style={{color:online===false?"var(--red)":online?"var(--mint)":"var(--soft)"}}>{online===false?"Offline":online?"Server online":"Connecting..."}</span>{globalBandwidth>0&&<small className="global-throttling"><Icon path="M4 17a9 9 0 1 1 16 0M12 13l5-5M8 19h8"/><span>Global throttling enabled · {globalBandwidth} KiB/s</span></small>}<small id="zone">{clockConfig?.timezone||"Loading time zone…"}</small>{version&&<small>Cink Stor v{version}</small>}</footer>
   </aside>
   {open&&<div id="shade" onClick={()=>{setOpen(false);menuButton.current?.focus()}}/>}
   {release&&<Modal title={"What\u2019s new in Cink Stor "+release.version} onClose={()=>closeRelease()}><div className="whats-new-content"><p>{release.summary}</p><ul>{Object.values(release.changes||{}).flat().slice(0,4).map((item,i)=><li key={i}>{item}</li>)}</ul></div><footer className="whats-new-footer"><button onClick={()=>closeRelease(true)}>View full changelog</button><button className="primary" onClick={()=>closeRelease()}>Got it</button></footer></Modal>}

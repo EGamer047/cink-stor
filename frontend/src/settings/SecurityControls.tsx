@@ -8,11 +8,11 @@ import {publishSettingsPatch} from "./settingsChanges";
 import {ResourcePolicyOverview,RoleControls} from "./RoleControls";
 export function SecurityControls({data,mfa=false,admin=false}:{data:Record<string,unknown>;mfa?:boolean;admin?:boolean}) {
  const [pending,setPending]=useState<boolean|null>(null);
- return <Stack gap="4">
+ return <Stack className="security-controls" gap="0">
  {admin&&<ResourceAccessSetting enabled={!!data.resource_access_enabled} strict={!!data.strict_resource_access}/>}
  <ResourcePolicyOverview/>
  {admin&&<RoleControls/>}
-  {admin&&<Box className="box controls-box"><Text fontWeight="bold">Critical-action verification</Text><Switch checked={data.critical_verification!==false} onChange={setPending}>Require verification for critical actions</Switch><small className="warning-note">When enabled, creating or downloading backups, saving backup settings, and setting up or changing the backup password require your Cink Stor login password and an MFA code if configured. Restoring a backup and changing this setting always require verification.</small></Box>}
+  {admin&&<Box className="box controls-box critical-verification"><Text fontWeight="bold">Critical-action verification</Text><Switch checked={data.critical_verification!==false} onChange={setPending}>Require verification for critical actions</Switch><small className="warning-note">When enabled, creating or downloading backups, saving backup settings, and setting up or changing the backup password require your Cink Stor login password and an MFA code if configured. Restoring a backup and changing this setting always require verification.</small></Box>}
  {pending!==null&&<CriticalDialog enabled={pending} mfa={mfa} onClose={()=>setPending(null)} onConfirm={async(password,code)=>{const result=await waitForOperation(()=>apiRequest<{enabled:boolean}>("settings/critical-verification","PUT",{enabled:pending,password,code}));publishSettingsPatch(window,{critical_verification:result.enabled});setPending(null)}}/>}
  </Stack>;
 }

@@ -1,0 +1,12 @@
+#side footer .global-throttling {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--gold, #efbb69);
+  line-height: 1.4;
+}
+#side footer .global-throttling svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}

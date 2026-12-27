@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Box, Button, Flex, Stack, Text } from "@chakra-ui/react";
+import { Button, Stack, Text } from "@chakra-ui/react";
 import { apiRequest } from "../api";
 import { useSettingsSectionActivity } from "./sectionActivity";
 import "./performance-panel.css";
@@ -67,15 +67,16 @@ export function PerformancePanel() {
   }, [active, refresh]);
 
   return <Stack gap="3" className="performance-panel" as="section" aria-labelledby="performance-title">
-    <Flex justify="space-between" align="center" gap="3" wrap="wrap">
-      <Box>
-        <Text as="h3" id="performance-title" fontWeight="semibold">API performance</Text>
-        <Text className="info-note">Recent process-local route timings and status counts. URLs, query strings and payloads are excluded. Refresh manually for a new snapshot.</Text>
-      </Box>
-      <Button type="button" variant="outline" disabled={loading} onClick={() => void refresh()}>
-        {loading ? "Refreshing…" : "Refresh metrics"}
+    <header className="performance-header">
+      <Text as="h3" id="performance-title" fontWeight="semibold">API performance</Text>
+      <Button type="button" variant="outline" className="performance-refresh" disabled={loading}
+        aria-label="Refresh metrics" title="Refresh metrics" aria-busy={loading} onClick={() => void refresh()}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M20 7v5h-5M4 17v-5h5M5.5 9a8 8 0 0 1 13-3L20 8M4 16l1.5 2a8 8 0 0 0 13-3"/>
+        </svg>
       </Button>
-    </Flex>
+    </header>
+    <Text className="info-note">Recent process-local route timings and status counts. URLs, query strings and payloads are excluded. Refresh manually for a new snapshot.</Text>
     {error && <Text role="alert" color="fg.error">{error}{snapshot && " Previous snapshot shown."}</Text>}
     {snapshot && <>
       {snapshot.scheduler && <section aria-label="Scheduler performance">

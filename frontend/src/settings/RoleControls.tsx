@@ -44,21 +44,35 @@ export function RoleControls() {
   try{await apiRequest("security/roles/"+encodeURIComponent(deleting.id),"DELETE");setDeleting(null);setNotice("Role deleted.");await load()}
   catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
+ const permissionGroups=[
+  {name:"Application areas",items:data?.permissions.filter(p=>!p.id.startsWith("settings."))||[]},
+  {name:"Settings tabs",items:data?.permissions.filter(p=>p.id.startsWith("settings."))||[]}
+ ];
+ function setPermission(id:string,value:string){
+  setGrants(old=>{const next={...old};if(value)next[id]=value as "read"|"write";else delete next[id];return next});
+ }
  return <section className="settings-control-card" aria-labelledby="role-controls-heading">
-  <header className="settings-control-header"><div><h3 id="role-controls-heading">Application roles</h3><p className="info-note">Create custom roles and assign them in User management. Built-in roles remain unchanged.</p></div><button className="primary" type="button" onClick={()=>edit("new")} disabled={!data}>Create role</button></header>
+  <header className="settings-control-header role-controls-header"><h3 id="role-controls-heading">Application roles</h3><button className="primary" type="button" onClick={()=>edit("new")} disabled={!data}>Create role</button></header>
+  <p className="info-note">Create custom roles and assign them in User management. Built-in roles remain unchanged.</p>
   {error&&!editing&&!deleting&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {!data&&!error&&<p role="status">Loading roles…</p>}
-  <div className="role-list">{data?.roles.map(r=><div className="role-list-row" key={r.id}><div><strong>{r.name}</strong><small>{r.builtin?"Built-in role":"Custom role"}</small></div>
+  <div className="role-list">{data?.roles.map(r=><article className="role-list-row" key={r.id}>
+   <span className="role-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-5"/></svg></span>
+   <div className="role-description"><strong>{r.name}</strong><small>{r.builtin?"Built-in role":Object.keys(r.permissions).length+" permissions · Custom role"}</small></div>
    {!r.builtin&&<div className="role-actions"><button type="button" onClick={()=>edit(r)}>Edit</button><button type="button" onClick={()=>{setDeleting(r);setError("");setNotice("")}}>Delete</button></div>}
-  </div>)}</div>
-  {editing&&<Modal title={editing==="new"?"Create role":"Edit role"} onClose={()=>{if(!busy){setEditing(null);setError("")}}}>
+  </article>)}</div>
+  {editing&&<Modal wide title={editing==="new"?"Create role":"Edit role"} onClose={()=>{if(!busy){setEditing(null);setError("")}}}>
    <form className="role-editor" onSubmit={e=>{e.preventDefault();void save()}}>
     <label>Role name<input required maxLength={64} value={name} onChange={e=>setName(e.target.value)}/></label>
-    <p className="info-note">Write access includes read access. Profile and theme permissions can be adjusted for each custom role.</p>
-    <div className="settings-table-wrap"><table><thead><tr><th scope="col">Application area</th><th scope="col">Permission</th></tr></thead><tbody>{data?.permissions.map(p=><tr key={p.id}><th scope="row"><label htmlFor={"grant-"+p.id}>{p.label}</label></th><td>
-     <select id={"grant-"+p.id} value={grants[p.id]||""} onChange={e=>setGrants(old=>{const next={...old};if(e.target.value)next[p.id]=e.target.value as "read"|"write";else delete next[p.id];return next})}>
-      <option value="">No access</option><option value="read">Read</option><option value="write">Read and write</option>
-     </select></td></tr>)}</tbody></table></div>
+    <p className="info-note">Choose access for each area. Read and write includes viewing and making changes.</p>
+    <div className="role-permission-scroll">{permissionGroups.map(group=><section key={group.name} className="role-permission-group">
+     <h3>{group.name}</h3><div className="role-permission-grid">{group.items.map(p=><fieldset key={p.id} className="role-permission-item">
+      <legend>{p.label}</legend>
+      <div className="role-permission-options">{[["","No access"],["read","Read"],["write","Read and write"]].map(([value,label])=><label key={value} className={(grants[p.id]||"")===value?"selected":""}>
+       <input type="radio" name={"grant-"+p.id} value={value} checked={(grants[p.id]||"")===value} onChange={()=>setPermission(p.id,value)}/>{label}
+      </label>)}</div>
+     </fieldset>)}</div>
+    </section>)}</div>
     {error&&<p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy?"Saving…":"Save role"}</button></footer>
    </form>
   </Modal>}

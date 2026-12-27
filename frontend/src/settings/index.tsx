@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { Box, Button, Heading, Input, Stack, Text, Flex } from "@chakra-ui/react";
 import { apiRequest } from "../api";
 import {useWorkspaceSession} from "../sessionContext";
-import {settingsTabsForRole,hasPermission} from "../access";
+import {settingsTabsForRole,hasPermission,canReadSetting} from "../access";
 import {arrowFocus} from "../workspace/useKeyboardShortcuts";
 import { ThemeControls } from "./ThemeControls";
 import { RecoveryControls } from "./RecoveryControls";
@@ -15,7 +15,6 @@ import { NetworkControls } from "./NetworkControls";
 import "./settings-controls.css";
 import "./settings-parity.css";
 import "./settings-annotations.css";
-import { GeneralControls } from "./GeneralControls";
 import { NotificationControls } from "./NotificationControls";
 import { AvatarControls } from "./AvatarControls";
 import { ProfileSecurity } from "./ProfileSecurity";
@@ -28,7 +27,7 @@ export function SettingsPage({section}:{section?:string} = {}) {
  const currentSession=useWorkspaceSession();
  const restricted=currentSession?.role!=="admin"&&!currentSession?.role?.startsWith("custom:");
  const tabs=settingsTabsForRole(currentSession?.role,currentSession?.permissions);
- const initialTab=()=>{const name=({"general":"General",profile:"Profile",security:"Security",network:"Network",notifications:"Notifications",logs:"Logs",theme:"Theme",backups:"Backups","app-details":"App details",changelog:"Changelog",all:"All settings","all-settings":"All settings"} as Record<string,string>)[location.hash.slice(1)];return name&&tabs.includes(name)?name:tabs[0]||"Profile"};
+ const initialTab=()=>{const name=({"general":"App details",profile:"Profile",security:"Security",network:"Network",notifications:"Notifications",logs:"Logs",theme:"Profile",backups:"Backups","app-details":"App details",changelog:"Changelog",all:"All settings","all-settings":"All settings"} as Record<string,string>)[location.hash.slice(1)];return name&&tabs.includes(name)?name:tabs[0]||"Profile"};
  const [tab,setTab]=useState(()=>section||initialTab()),[search,setSearch]=useState(""),[data,setData]=useState<Data>({}),[session,setSession]=useState<Data>(currentSession||{}),[error,setError]=useState("");
  const patchVersion=useRef(0),requestVersion=useRef(0);
  const patches=useRef<VersionedSettingsPatches>(new Map());
@@ -97,18 +96,17 @@ export function SettingsPage({section}:{section?:string} = {}) {
  <summary style={{cursor:"pointer",padding:"12px",fontWeight:600}}>{t==="Profile"?"User Profile":t}</summary>
  <LazySection section={t}/>
  </details>)}</Stack>{!!search.trim()&&!matches&&<p>No matching settings found.</p>}</article> :  <Box data-tour="settings-panel" id={section?undefined:"settings-panel"} className={"settings-panel "+(section?"nested-settings-panel":"")}><Stack gap="3">{!section&&tab!=="Theme"&&<Heading size="lg">{tab==="Profile"?"User Profile":tab}</Heading>}
- {tab==="General"&&<fieldset disabled={!hasPermission(currentSession,"settings.general",true)}><GeneralControls data={data}/></fieldset>}
  {tab==="Security"&&<SecurityControls data={data} mfa={!!session.mfa_enabled} admin={currentSession?.role==="admin"}/>}
  {tab==="Network"&&<NetworkControls canWrite={hasPermission(currentSession,"settings.network",true)}/>}
- {tab==="Profile"&&<div className="profile-intro"><Text className="info-note">Manage your Cink Stor account and sign-in security.</Text>
+ {tab==="Profile"&&canReadSetting(currentSession,"settings.profile")&&<div className="profile-intro"><Text className="info-note">Manage your Cink Stor account and sign-in security.</Text>
   <span className="profile-role">Role · {({admin:"Admin user",network:"Network user",general:"General user"} as Record<string,string>)[currentSession?.role||""]||"Unknown"}</span></div>}
- {tab==="Profile"&&<fieldset disabled={currentSession?.role?.startsWith("custom:")&&!hasPermission(currentSession,"settings.profile",true)}><AvatarControls username={session.username} avatar={data.avatar||null} onSaved={()=>void reload()}/></fieldset>}
- {tab==="Profile"&&<ProfileSecurity session={session} onSaved={()=>void reload()}/>}
+ {tab==="Profile"&&canReadSetting(currentSession,"settings.profile")&&<fieldset disabled={currentSession?.role?.startsWith("custom:")&&!hasPermission(currentSession,"settings.profile",true)}><AvatarControls username={session.username} avatar={data.avatar||null} onSaved={()=>void reload()}/></fieldset>}
+ {tab==="Profile"&&canReadSetting(currentSession,"settings.profile")&&<ProfileSecurity session={session} onSaved={()=>void reload()}/>}
+ {tab==="Profile"&&canReadSetting(currentSession,"settings.theme")&&<fieldset className="profile-theme-settings" disabled={currentSession?.role?.startsWith("custom:")&&!hasPermission(currentSession,"settings.theme",true)}><ThemeControls/></fieldset>}
  {tab==="Notifications"&&<fieldset disabled={!hasPermission(currentSession,"settings.notifications",true)}><NotificationControls data={data} onSaved={()=>void reload()}/></fieldset>}
  {tab==="Logs"&&<Logs/>}
- {tab==="App details"&&<AppDetails/>}
+ {tab==="App details"&&<AppDetails data={data} canDetailsRead={canReadSetting(currentSession,"settings.details")} canDetailsWrite={hasPermission(currentSession,"settings.details",true)} isAdmin={currentSession?.role==="admin"} canChangelogRead={canReadSetting(currentSession,"settings.changelog")} canGeneralRead={canReadSetting(currentSession,"settings.general")} canGeneralWrite={hasPermission(currentSession,"settings.general",true)}/>}
  {tab==="Changelog"&&<Changelog/>}
- {tab==="Theme"&&<fieldset disabled={currentSession?.role?.startsWith("custom:")&&!hasPermission(currentSession,"settings.theme",true)}><ThemeControls hideHeading={!!section}/></fieldset>}
  {tab==="Backups"&&<fieldset disabled={!hasPermission(currentSession,"settings.backups",true)}><RecoveryControls mfa={!!session.mfa_enabled} clock={data} critical={data.critical_verification??true} onSaved={()=>void reload()}/></fieldset>}
 
  </Stack></Box>}</Stack>;

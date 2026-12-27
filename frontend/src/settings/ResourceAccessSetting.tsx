@@ -11,7 +11,7 @@ export function ResourceAccessSetting({enabled,strict}:{enabled:boolean;strict:b
    setValue(result.enabled);setStrict(result.strict);setConfirm(false);window.dispatchEvent(new Event("cink-settings-change"));notify("Resource access setting saved.");
   }catch(e){notify((e as Error).message,"error")}finally{setBusy(false)}
  }
- return <div className="box controls-box"><b>Resource access controls</b>
+ return <div className="box controls-box resource-access-controls"><b>Resource access controls</b>
   <Switch checked={value} onChange={v=>{if(busy)return;if(!v)setConfirm(true);else void save(true)}}>Enable resource access controls</Switch>
   <small className="warning-note">Restrict access to sync jobs, directories, sources and mounted storage.</small>
   {value&&<><Switch checked={strictValue} onChange={v=>{if(!busy)void save(true,false,v)}}>Strict resource control</Switch>

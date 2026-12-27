@@ -4,12 +4,19 @@ export type AccessSession = {role?:string;permissions?:PermissionMap};
 const pageAreas:Record<string,string> = {
  dashboard:"dashboard",sync:"sync",directories:"directories",sources:"sources",files:"files",users:"users"
 };
-const tabAreas:Record<string,string> = {
- General:"settings.general",Profile:"settings.profile",Notifications:"settings.notifications",
- Backups:"settings.backups",Logs:"settings.logs",Theme:"settings.theme","App details":"settings.details",
- Changelog:"settings.changelog",Security:"settings.security",Network:"settings.network"
+const tabAreas:Record<string,string[]> = {
+ Profile:["settings.profile","settings.theme"],Notifications:["settings.notifications"],
+ Backups:["settings.backups"],Logs:["settings.logs"],"App details":["settings.details","settings.general"],
+ Changelog:["settings.changelog"],Security:["settings.security"],Network:["settings.network"]
 };
 const tabSlugs:Record<string,string> = Object.fromEntries(Object.keys(tabAreas).map(t=>[t.toLowerCase().replaceAll(" ","-"),t]));
+tabSlugs.general="App details";
+tabSlugs.theme="Profile";
+
+export function canReadSetting(session:AccessSession|null|undefined,area:string) {
+ if((session?.role==="general"||session?.role==="network")&&["settings.profile","settings.theme"].includes(area))return true;
+ return hasPermission(session,area);
+}
 export function hasPermission(session:AccessSession|null|undefined,area:string,write=false) {
  if(session?.role==="admin")return true;
  const level=session?.permissions?.[area];
@@ -38,14 +45,14 @@ export function canOpenPage(role:string|undefined,page:string,hash:string,permis
  }
  if(page==="users")return false;
  if(role==="general"&&["directories","sources"].includes(page))return false;
- if(page==="settings"&&hash&&!["#profile","#security","#theme"].includes(hash.toLowerCase()))return false;
+ if(page==="settings"&&hash&&!["#profile","#theme"].includes(hash.toLowerCase()))return false;
  return true;
 }
 export function settingsTabsForRole(role:string|undefined,permissions?:PermissionMap) {
- if(role==="admin")return ["All settings","General","Profile","Notifications","Backups","Security","Network","Logs","Theme","App details","Changelog"];
- if(role==="general"||role==="network")return ["Profile","Theme"];
+ if(role==="admin")return ["All settings","Profile","Notifications","Backups","Security","Network","Logs","App details","Changelog"];
+ if(role==="general"||role==="network")return ["Profile"];
  if(!role?.startsWith("custom:"))return [];
- const tabs=Object.entries(tabAreas).filter(([,area])=>hasPermission({role,permissions},area)).map(([tab])=>tab);
+ const tabs=Object.entries(tabAreas).filter(([,areas])=>areas.some(area=>hasPermission({role,permissions},area))).map(([tab])=>tab);
  return tabs.length?["All settings",...tabs]:[];
 }
 export function firstAccessiblePage(session:AccessSession) {
