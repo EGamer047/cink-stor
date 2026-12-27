@@ -787,7 +787,7 @@ try {
     new MutationObserver(()=>{
       const tabs=[...document.querySelectorAll('.react-settings-tabs button')].map(b=>b.textContent);
       const links=[...document.querySelectorAll('nav a')].map(a=>a.getAttribute('title'));
-      if(tabs.some(t=>!['User Profile','Theme'].includes(t))||links.some(t=>['Directories','Sync sources','User management'].includes(t)))
+      if(tabs.some(t=>!['User Profile'].includes(t))||links.some(t=>['Directories','Sync sources','User management'].includes(t)))
         window.__roleLeaks.push({tabs,links});
     }).observe(document,{subtree:true,childList:true});
   `});
@@ -795,14 +795,11 @@ try {
   await wait(()=>evaluate("document.body.innerText.includes('Manage your Cink Stor account and sign-in security.')"));
   await sleep(1500);
   assert.deepEqual(await evaluate("window.__roleLeaks"),[]);
-  assert.equal(await evaluate("[...document.querySelectorAll('.react-settings-tabs button')].map(b=>b.textContent).join(',')"),"User Profile,Theme");
+  assert.equal(await evaluate("[...document.querySelectorAll('.react-settings-tabs button')].map(b=>b.textContent).join(',')"),"User Profile");
   assert.ok(await evaluate("document.querySelector('.profile-role')?.textContent.includes('General user')"));
-  await evaluate("[...document.querySelectorAll('.react-settings-tabs button')].find(b=>b.textContent==='Theme').click()");
-  await wait(()=>evaluate("location.hash==='#theme' && !!document.querySelector('.theme-controls') && !document.querySelector('.profile-role')"));
+  assert.ok(await evaluate("!!document.querySelector('.profile-theme-settings .theme-controls')"));
   await command("Page.navigate",{url:url+"/ui/settings#theme"});
-  await wait(()=>evaluate("!!document.querySelector('.theme-controls')"));
-  await evaluate("[...document.querySelectorAll('.react-settings-tabs button')].find(b=>b.textContent==='User Profile').click()");
-  await wait(()=>evaluate("!!document.querySelector('.profile-role')"));
+  await wait(()=>evaluate("!!document.querySelector('.profile-theme-settings .theme-controls') && !!document.querySelector('.profile-role')"));
   assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.8.0')"));
   assert.ok(await evaluate("!!document.querySelector('#profile-button .profile-avatar')"));
   await command("Page.navigate",{url:url+"/ui/sync"});
