@@ -58,6 +58,7 @@ from . import ui_rollout
 from . import operations_insights
 from . import automation
 from . import notice_delivery, notification_providers
+from . import cloud_sources
 from . import shortcuts
 from . import access_feature, job_access, resource_access
 from .auth_routes import COOKIE, owner_state, router as auth_router, Reauthenticate, throttle, clear_attempts, check_code
@@ -70,7 +71,8 @@ WATCH_ERRORS = set()
 from .database import connect, initialize
 from .schemas import Action, Connection, ConnectionUpdate, Directory, Job, GeneralSettings, ProfileSettings, NoticeSettings, NoticeTypes, SSHHost, SSHApproval, FailedFileRetry
 
-DEFAULT_PORTS = {"sftp": 2222, "ftp": 21, "ftps": 21, "webdav": 443, "smb": 445}
+DEFAULT_PORTS = {"sftp": 2222, "ftp": 21, "ftps": 21, "webdav": 443, "smb": 445,
+                 **dict.fromkeys(cloud_sources.PROVIDERS, 443)}
 
 DB: Path
 CIPHER: Fernet
@@ -452,7 +454,13 @@ def remote_identity(remote, path):
         return sftp_identity(remote, path)
     protocol = remote.c["protocol"]
     size = modified = None
-    if protocol == "smb":
+    if protocol in cloud_sources.PROVIDERS:
+        parent, name = posixpath.split(path)
+        entry = next((e for e in remote.list(parent) if e[0] == name and not e[1]), None)
+        if not entry:
+            return None
+        size, modified = entry[2:]
+    elif protocol == "smb":
         import smbclient
         info = smbclient.stat(remote.smb_path(path), **remote.smb_options())
         size, modified = info.st_size, info.st_mtime
@@ -899,7 +907,7 @@ class PinnedHostKey(paramiko.MissingHostKeyPolicy):
 class Remote:
     def __init__(self,c):
         self.c=c
-        self.ssh=self.ftp=self.session=None
+        self.ssh=self.ftp=self.session=self.cloud=None
         self.smb_cache={}
         self.base=c['path'].rstrip('/') or '/'
 
@@ -913,7 +921,11 @@ class Remote:
 
     def open(self):
         c=self.c; check_provider(c); proto=c['protocol']; port=c['port'] or DEFAULT_PORTS[proto]
-        if proto=='sftp':
+        if proto in cloud_sources.PROVIDERS:
+            if self.cloud is None:
+                self.cloud = cloud_sources.CloudSource(c, save_cloud_config, load_cloud_config)
+            self.cloud.open()
+        elif proto=='sftp':
             self.ssh = paramiko.SSHClient()
             known_hosts = Path(os.getenv("CINK_KNOWN_HOSTS", "/run/secrets/known_hosts"))
             if known_hosts.is_file():
@@ -941,6 +953,8 @@ class Remote:
             self.session.verify = os.getenv("CINK_CA_BUNDLE") or True
             self.base = f'https://{c["host"]}:{port}{quote("/" + self.base.strip("/"))}'
     def list(self,path):
+        if self.c["protocol"] in cloud_sources.PROVIDERS:
+            return self.cloud.list(path)
         if self.c["protocol"] == "smb":
             import smbclient
             entries = []
@@ -1070,6 +1084,13 @@ class Remote:
         self.download_from(path, dst, 0)
 
     def download_from(self, path, dst, offset=0):
+        if self.c["protocol"] in cloud_sources.PROVIDERS:
+            class TrafficWriter:
+                def write(self, block):
+                    result = dst.write(block)
+                    record_traffic(len(block))
+                    return result
+            return self.cloud.download_from(path, TrafficWriter(), offset)
         protocol = self.c['protocol']
         full = posixpath.join(self.base, path.lstrip('/'))
         def write(block):
@@ -1100,6 +1121,8 @@ class Remote:
 
     def read_sample(self, path):
         protocol = self.c["protocol"]
+        if protocol in cloud_sources.PROVIDERS:
+            return self.cloud.read_sample(path)
         if protocol == "webdav":
             with self.webdav_file(path, sample=True) as response:
                 return next(response.iter_content(1), b"")
@@ -1114,6 +1137,8 @@ class Remote:
         with self.ftp.transfercmd("RETR " + full_path) as stream:
             return stream.recv(1)
     def close(self):
+        if self.cloud:
+            self.cloud.close()
         if self.smb_cache:
             import smbclient
             smbclient.reset_connection_cache(connection_cache=self.smb_cache, fail_on_error=False)
@@ -1804,11 +1829,33 @@ def connections():
                 result.append(dict(row) | {"can_manage_access": resource_access.manage(c, "source", row["id"], user)})
         return result
 
+def load_cloud_config(cid, protocol):
+    with db() as c:
+        row = c.execute("SELECT protocol,password FROM connections WHERE id=?", (cid,)).fetchone()
+    if not row or row["protocol"] != protocol:
+        raise ValueError("Cloud connection changed or was removed.")
+    return CIPHER.decrypt(row["password"].encode()).decode()
+
+
+def save_cloud_config(connection, raw):
+    """Persist refreshed OAuth tokens only if the saved credential is unchanged."""
+    if not connection.get("id"):
+        return
+    with db() as c:
+        row = c.execute("SELECT password FROM connections WHERE id=?", (connection["id"],)).fetchone()
+        if not row or CIPHER.decrypt(row["password"].encode()).decode() != connection["password"]:
+            raise ValueError("Cloud connection changed during operation.")
+        result = c.execute("UPDATE connections SET password=? WHERE id=? AND password=?",
+                           (CIPHER.encrypt(raw.encode()).decode(), connection["id"], row["password"]))
+        if result.rowcount != 1:
+            raise ValueError("Cloud connection changed during operation.")
+
+
 @app.get('/api/providers')
 def providers():
     return {protocol: {
         "list": True, "read": True, "destination": protocol == "local" or protocol in remote_write.SUPPORTED,
-        "compare_mtime": protocol in ("local", "sftp", "smb"),
+        "compare_mtime": protocol in ("local", "sftp", "smb", *cloud_sources.PROVIDERS),
         "default_port": DEFAULT_PORTS.get(protocol),
     } for protocol in ("local", *DEFAULT_PORTS)}
 
@@ -2227,6 +2274,11 @@ def validate_job(job):
                 raise HTTPException(400, "Two-way sync requires a local, SFTP, SMB or WebDAV source.")
     if job.watch_enabled and job.source_type != "local":
         raise HTTPException(400, "Folder monitoring requires a local source")
+    if job.source_type == "connection":
+        with db() as c:
+            source_protocol = c.execute("SELECT protocol FROM connections WHERE id=?", (job.source_connection,)).fetchone()
+        if source_protocol and source_protocol["protocol"] in cloud_sources.PROVIDERS and job.delete_extras:
+            raise HTTPException(400, "Cloud sources support one-way copy without destination deletion.")
     dest = None
     if job.dest_connection:
         if job.delete_extras or job.trash_retention_days:
@@ -3226,7 +3278,7 @@ def file_manager_sources():
         local = [{"kind": "local", "id": k, "name": k, "protocol": "local", "available": v.is_dir()}
                  for k, v in MOUNTS.items() if resource_access.allowed(c, MOUNTS, "local", k)]
     return (local +
-            [dict(r, kind="remote", available=True) for r in remote])
+            [dict(r, kind="remote", available=True, writable=r["protocol"] not in cloud_sources.PROVIDERS) for r in remote])
 
 
 @app.get("/api/file-manager/list")

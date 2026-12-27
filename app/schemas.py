@@ -16,7 +16,7 @@ class SSHApproval(SSHHost):
 
 class ConnectionSettings(BaseModel):
     name: str
-    protocol: Literal["sftp", "ftp", "ftps", "webdav", "smb"]
+    protocol: Literal["sftp", "ftp", "ftps", "webdav", "smb", "gdrive", "onedrive", "mega", "s3"]
     host: str
     port: int | None = Field(default=None, ge=1, le=65535)
     username: str
