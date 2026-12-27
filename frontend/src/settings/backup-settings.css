@@ -60,3 +60,16 @@
 .react-settings-layout .settings-restore-warning :is(p,span) { color: inherit !important; }
 .react-settings-layout .settings-restore-warning::before { inset-inline-start: 12px; top: 12px; }
 .react-settings-layout .all-settings > h2 { margin-block: -10px 10px; margin-inline-start: -5px; }
+
+.react-settings-layout .backup-password-warning {
+ display: grid;
+ grid-template-columns: 20px minmax(0,1fr);
+ align-items: start;
+ gap: 10px;
+ background: #292b30;
+ color: #fff;
+}
+.backup-password-warning > svg { width: 20px; height: 20px; color: #f7bd67; margin-top: 1px; }
+.react-settings-layout .backup-password-warning p { color: #fff !important; margin: 0; }
+.backup-password-warning > div { min-width: 0; }
+.backup-password-warning > div > :last-child { margin-top: 4px; line-height: 1.5; }

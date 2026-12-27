@@ -65,7 +65,7 @@ export function RecoveryControls({critical=true,mfa=false,clock}:{critical?:bool
  const stamp=(value:unknown)=>typeof value==="number"?stampRun(value,clock?.timezone||data.timezone||"UTC",clock?.clock_hours||"24",clock?.clock_date||"short"):String(value||"");
  return <Stack gap="4" className="cink-backup-layout">
  {message&&<Text role="status">{message}</Text>}
- {data.encryption_configured===false&&<Box role="alert" className="cink-backup-notice"><Text fontWeight="bold">Set up a backup password</Text><Text className="info-note">Create a dedicated password below to enable backups and restore. When restoring, you will also need the original archive password.</Text></Box>}
+ {data.encryption_configured===false&&<Box role="alert" className="cink-backup-notice backup-password-warning"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 2 21h20L12 3Zm0 6v5m0 3h.01"/></svg><div><Text fontWeight="bold">Set up a backup password</Text><Text>Create a dedicated password below to enable backups and restore. When restoring, you will also need the original archive password.</Text></div></Box>}
  <>
  <Text className="info-note">Schedule and manage encrypted recovery archives for your Cink Stor database and credential key.</Text>
  <Box className="cink-backup-card"><Stack gap="2" className="backup-card-content backup-location-content"><Text fontWeight="bold" as="h3">Backup location</Text><code>{data.directory||"Unavailable"}</code><Text className="info-note">Keep the backup password used when an archive was created. You will need it to restore the archive.</Text></Stack></Box>

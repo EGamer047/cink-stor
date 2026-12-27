@@ -17,6 +17,28 @@
 .source-badge { color: var(--soft); border: 1px solid var(--edge); padding: 3px 8px; border-radius: 20px; font-size: 12px; }
 .react-modal:has(.source-editor), .react-modal:has(.source-browser), .react-modal:has(.source-confirm), .react-modal:has(.source-review-footer) { width: min(740px,96vw); max-width: 96vw; }
 .source-editor { display: grid; gap: 12px; }
+.storage-type-select { display: grid; gap: 5px; min-width: 0; }
+.storage-type-select .storage-type-trigger {
+ display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px;
+ padding: 8px 12px; text-align: start; color: var(--ink); background: var(--card);
+ border: 1px solid var(--edge); border-radius: 7px;
+}
+.storage-type-trigger > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.storage-chevron { width: 18px; height: 18px; flex: none; }
+.storage-type-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; color: var(--soft); }
+.storage-type-icon svg { width: 24px; height: 24px; }
+.storage-type-menu {
+ display: grid; gap: 2px; max-height: min(300px, 42vh); overflow: auto; padding: 5px;
+ border: 1px solid var(--edge); border-radius: 8px; background: var(--card);
+}
+.storage-type-menu [role=option] {
+ display: flex; align-items: center; gap: 10px; padding: 7px 9px;
+ border-radius: 5px; cursor: pointer; color: var(--ink); overflow-wrap: anywhere;
+}
+.storage-type-menu [role=option].active { background: var(--edge); }
+.storage-type-menu [role=option] > span:nth-child(2) { flex: 1; min-width: 0; }
+.storage-type-menu small { display: block; color: var(--soft); font-size: 11px; }
+.storage-check { color: var(--mint); }
 .source-editor .pair { gap: 12px; }
 .source-editor label { display: grid; gap: 5px; }
 .source-editor :is(input,select) { margin: 0 !important; }

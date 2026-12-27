@@ -6,9 +6,9 @@ import { Modal } from "../Modal";
 import { notify } from "../notifications";
 import { defaultPort, sourcePath } from "./sourceFields";
 import { prepareSource } from "./sourceSecurity";
+import { StorageTypeSelect } from "./StorageTypeSelect";
 
 type Source=Record<string,unknown>;
-const protocols:Record<string,string>={sftp:"SFTP (SSH)",ftp:"FTP",webdav:"WebDAV (HTTPS)",smb:"SMB / Windows share",ftps:"FTP with explicit TLS",gdrive:"Google Drive",onedrive:"Microsoft OneDrive",mega:"MEGA",s3:"S3 / S3-compatible"};
 const cloudTypes=new Set(["gdrive","onedrive","mega","s3"]);
 
 const hints:Record<string,string>={ftp:"This connection sends credentials and files without encryption.",sftp:"Test the connection to review and approve the SSH server fingerprint.",ftps:"Use explicit FTPS (AUTH TLS).",smb:"SMB encryption is required. For a domain account, enter DOMAIN\\username.",webdav:"Use the HTTPS server hostname and enter the WebDAV folder path separately."};
@@ -42,7 +42,7 @@ export function SourceModal({source,onClose,onSaved}:{source?:Source;onClose:()=
   }catch(e){setStatus("");setError((e as Error).message);if(kind==="test")notify((e as Error).message,"error")}finally{setBusy(false)}
  }
  return <Modal title={source?"Edit source":"Add source"} onClose={onClose}><form noValidate ref={formRef} className="source-editor" onSubmit={e=>{e.preventDefault();void perform("save")}}>
- <label>Storage type<select value={form.protocol} onChange={e=>change("protocol",e.target.value)}>{Object.entries(protocols).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+ <StorageTypeSelect value={form.protocol} onChange={value=>change("protocol",value)}/>
  {field("name","Source name")}
  {!cloud&&<div className="pair">{field("host","Server hostname")}<label>Port<input type="number" min="1" max="65535" placeholder={port} value={form.port} onChange={e=>change("port",e.target.value)}/></label></div>}
  {form.protocol==="smb"&&field("share","Share name")}
