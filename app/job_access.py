@@ -14,7 +14,7 @@ Role = Literal["general", "network", "admin"]
 
 class Policy(BaseModel):
     everyone: bool = True
-    roles: list[Role] = Field(default_factory=list, max_length=3)
+    roles: list[str] = Field(default_factory=list, max_length=100)
     users: list[int] = Field(default_factory=list, max_length=500)
 
 
@@ -75,7 +75,8 @@ def require_run(c, rid, user=None):
 def can_manage(c, jid, user):
     if not access_feature.enabled(c):
         return False
-    if not user or user["role"] not in ("admin", "network"):
+    from . import custom_roles
+    if not user or not (user["role"] in ("admin", "network") or custom_roles.manages(c, user["role"], "job")):
         return False
     if not visible(c, jid, user):
         return False
@@ -96,16 +97,19 @@ def save(c, jid, user, data):
             policy_cache.get().pop(jid, None)
         return
     roles, users = set(data.roles), set(data.users)
+    from . import custom_roles
+    if any(not custom_roles.valid_role(c, role) for role in roles):
+        raise HTTPException(400, "Choose existing roles.")
     accounts = {r["id"]: r["role"] for r in c.execute("SELECT id,role FROM owner WHERE enabled=1")}
     if any(uid not in accounts for uid in users):
         raise HTTPException(400, "Choose enabled accounts.")
-    if user["role"] == "network":
+    if user["role"] != "admin":
         if "admin" in roles or any(accounts[uid] == "admin" for uid in users):
             raise HTTPException(403, "Network users cannot restrict administrators.")
         users.add(user["id"])
     else:
         users.add(user["id"])
     c.execute("INSERT OR REPLACE INTO job_access VALUES(?,?,?,?)",
-              (jid, json.dumps(sorted(roles)), json.dumps(sorted(users)), user["role"]))
+              (jid, json.dumps(sorted(roles)), json.dumps(sorted(users)), "admin" if user["role"] == "admin" else "network"))
     if policy_cache.get() is not None:
         policy_cache.get().pop(jid, None)

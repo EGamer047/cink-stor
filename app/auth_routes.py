@@ -140,11 +140,20 @@ def check_code(c, owner, code, cipher):
 def router(get_db, get_cipher, get_version=lambda: ""):
     routes = APIRouter(prefix="/api/auth")
 
+    def session_public(owner, purpose="session"):
+        data = public(owner, purpose)
+        if purpose == "session":
+            from . import custom_roles
+            if custom_roles.custom(owner["role"]):
+                with get_db() as c:
+                    data["permissions"] = custom_roles.grants(c, owner["role"])
+        return data
+
     @routes.get("/session")
     def session(request: Request):
         with get_db() as c:
             state = owner_state(c, request.cookies.get(COOKIE))
-            data = public(*state) if state else {"authenticated": False, "mfa_required": False}
+            data = session_public(*state) if state else {"authenticated": False, "mfa_required": False}
             if state and state[1] == "session":
                 uid = state[0]["id"]
                 row = c.execute("SELECT value FROM preferences WHERE key=?", ("avatar" if uid == 1 else f"avatar:{uid}",)).fetchone()
@@ -180,7 +189,7 @@ def router(get_db, get_cipher, get_version=lambda: ""):
                 c.execute("UPDATE owner SET last_login=? WHERE id=?", (time.time(), owner["id"]))
                 login_event(c, owner, owner["username"], "success")
         clear_attempts(get_db, key)
-        return cookie_response(request, public(owner, purpose), token, purpose=purpose)
+        return cookie_response(request, session_public(owner, purpose), token, purpose=purpose)
 
     @routes.post("/mfa")
     def mfa(data: Code, request: Request):
@@ -205,7 +214,7 @@ def router(get_db, get_cipher, get_version=lambda: ""):
                 c.execute("INSERT INTO trusted_devices(token_hash,expires,user_id) VALUES(?,?,?)",
                           (auth.token_hash(device), time.time()+14*86400, state[0]["id"]))
         clear_attempts(get_db, key)
-        response = cookie_response(request, public(state[0]), token)
+        response = cookie_response(request, session_public(state[0]), token)
         if device:
             response.set_cookie(DEVICE_COOKIE, device, max_age=14*86400, httponly=True,
                                 secure=request.url.scheme == "https" or os.getenv("CINK_SECURE_COOKIE", "").lower() in ("1","true"),
@@ -256,7 +265,7 @@ def router(get_db, get_cipher, get_version=lambda: ""):
             token = auth.issue(c, user_id=uid)
             owner = c.execute("SELECT * FROM owner WHERE id=?", (uid,)).fetchone()
         clear_attempts(get_db, key)
-        return cookie_response(request, public(owner), token)
+        return cookie_response(request, session_public(owner), token)
 
     @routes.post("/username")
     def username(data: UsernameChange, request: Request):
@@ -277,7 +286,7 @@ def router(get_db, get_cipher, get_version=lambda: ""):
             c.execute("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", (uid, auth.token_hash(request.cookies[COOKIE])))
             owner = c.execute("SELECT * FROM owner WHERE id=?", (uid,)).fetchone()
         clear_attempts(get_db, key)
-        return cookie_response(request, public(owner))
+        return cookie_response(request, session_public(owner))
 
     @routes.post("/devices/revoke")
     def revoke_devices(request: Request):

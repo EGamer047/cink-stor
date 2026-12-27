@@ -60,7 +60,7 @@ from . import automation
 from . import notice_delivery, notification_providers
 from . import cloud_sources, cloud_monitor, cloud_links
 from . import shortcuts
-from . import access_feature, job_access, resource_access
+from . import access_feature, job_access, resource_access, custom_roles, global_network, network_settings_routes
 from .auth_routes import COOKIE, owner_state, router as auth_router, Reauthenticate, throttle, clear_attempts, check_code
 
 FILESYSTEM = threading.Lock()
@@ -626,6 +626,7 @@ async def lifespan(app):
         SHUTTING_DOWN = False
     DB, MOUNTS, CIPHER = load_config()
     initialize(DB, CIPHER)
+    global_network.configure(preference("global_bandwidth_kib", 0))
     with db() as c:
         log_retention.prune(c)
     if not preference("backup_notice_types_initialized", False):
@@ -704,6 +705,7 @@ app.include_router(auth_router(db, lambda: CIPHER, lambda: app.version))
 from . import user_routes, onboarding
 app.include_router(user_routes.router(db))
 app.include_router(onboarding.router(db))
+custom_roles.install(app, db)
 
 
 @app.exception_handler(RequestValidationError)
@@ -725,6 +727,9 @@ def event(level,message):
     with db() as c:
         c.execute('insert into app_events(ts,level,message) values(?,?,?)',(time.time(),level,message))
         c.execute('delete from app_events where id not in (select id from app_events order by id desc limit 2000)')
+
+
+network_settings_routes.install(app, preference, save_preference, event)
 
 def prune_history():
     with db() as c:
@@ -779,7 +784,22 @@ async def protect_browser(request, call_next):
                 return JSONResponse(status_code=403, content={"detail": "Set up MFA first."})
             request.state.user = state[0]
             role = state[0]["role"]
-            if role != "admin":
+            if custom_roles.custom(role):
+                with db() as c:
+                    if not (path in ("/api/settings", "/api/status") or path.startswith("/api/auth/") or
+                            path == "/api/onboarding" or custom_roles.allowed(c, role, path, request.method) or
+                            (path == "/api/security/resource-policies" and request.method == "GET" and
+                             custom_roles.permits(custom_roles.grants(c, role), "settings.security"))):
+                        return JSONResponse(status_code=403, content={"detail": "Insufficient permissions."})
+                    parts = path.strip("/").split("/")
+                    if len(parts) >= 3 and parts[:2] == ["api", "connections"] and parts[2] not in ("test", "browse"):
+                        if not job_access.permits(resource_access.policy(c, "source", parts[2]), state[0]):
+                            return JSONResponse(status_code=404, content={"detail": "Source not found."})
+                    if len(parts) >= 3 and parts[:2] == ["api", "directories"]:
+                        row = c.execute("SELECT * FROM directories WHERE id=?", (parts[2],)).fetchone()
+                        if row and not resource_access.directory_allowed(c, MOUNTS, row, state[0]):
+                            return JSONResponse(status_code=404, content={"detail": "Directory not found."})
+            elif role != "admin":
                 own = {"/api/onboarding", "/api/settings", "/api/settings/profile", "/api/settings/avatar", "/api/settings/theme", "/api/preferences/shortcuts",
                        "/api/dashboard", "/api/status", "/api/mounts", "/api/changelog",
                        "/api/operations/search", "/api/operations/health", "/api/operations/activity",
@@ -1941,15 +1961,15 @@ def update_connection(cid: str, x: ConnectionUpdate):
     port = x.port or DEFAULT_PORTS[x.protocol]
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
-        row = c.execute("SELECT protocol,host,port,username,path FROM connections WHERE id=?", (cid,)).fetchone()
-        if row is None:
+        row = c.execute("SELECT protocol,host,port,username,path,verify_tls FROM connections WHERE id=?", (cid,)).fetchone()
+        if row is None or not resource_access.allowed(c, MOUNTS, "remote", cid):
             raise HTTPException(404, "Connection not found")
         encrypted = None
         if x.password is not None:
             encrypted = CIPHER.encrypt(x.password.encode()).decode()
-        elif tuple(row)[:4] != (x.protocol, x.host, port, x.username):
-            raise HTTPException(400, "Enter a password for the changed server or account")
-        if tuple(row) != (x.protocol, x.host, port, x.username, x.path):
+        elif tuple(row) != (x.protocol, x.host, port, x.username, x.path, int(x.verify_tls)):
+            raise HTTPException(400, "Enter a password when changing the connection destination or security settings")
+        if tuple(row)[:5] != (x.protocol, x.host, port, x.username, x.path):
             c.execute("""DELETE FROM two_way_state WHERE job_id IN
                          (SELECT id FROM jobs WHERE source_connection=? OR dest_connection=?)""", (cid, cid))
             c.execute("""DELETE FROM remote_sync_state WHERE job_id IN
@@ -2009,9 +2029,9 @@ def browse_connection(x: ConnectionUpdate, path: str = "", connection_id: str | 
         if not connection_id:
             raise HTTPException(400, "Enter a password first.")
         saved = connrow(connection_id)
-        if (any(saved[k] != settings[k] for k in ("host", "protocol", "username")) or
+        if (any(saved[k] != settings[k] for k in ("host", "protocol", "username", "path", "verify_tls")) or
                 saved["port"] != (x.port or DEFAULT_PORTS[x.protocol])):
-            raise HTTPException(400, "Enter a password for the changed server or account.")
+            raise HTTPException(400, "Enter a password for the changed destination or security settings.")
         settings["password"] = saved["password"]
     check_provider(settings)
     path = str(validate_path(path, remote=True, allow_colon=settings["protocol"] == "webdav")).strip("/")
@@ -2038,9 +2058,9 @@ def test_edited_connection(cid: str, x: ConnectionUpdate):
     settings = x.model_dump()
     saved = connrow(cid)
     if x.password is None:
-        if (any(saved[k] != settings[k] for k in ("host", "protocol", "username")) or
+        if (any(saved[k] != settings[k] for k in ("host", "protocol", "username", "path", "verify_tls")) or
                 saved["port"] != (x.port or DEFAULT_PORTS[x.protocol])):
-            raise HTTPException(400, "Enter a password for the changed server or account")
+            raise HTTPException(400, "Enter a password for the changed destination or security settings")
         settings["password"] = saved["password"]
     check_provider(settings)
     return check_connection(settings)
@@ -2092,6 +2112,8 @@ def check_connection(settings):
 def del_connection(cid):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
+        if not resource_access.allowed(c, MOUNTS, "remote", cid):
+            raise HTTPException(404, "Connection not found")
         if c.execute('select 1 from jobs where source_connection=? OR dest_connection=?',(cid,cid)).fetchone():raise HTTPException(409,'Connection is used by a job')
         if c.execute("SELECT 1 FROM directories WHERE connection_id=?", (cid,)).fetchone():
             raise HTTPException(409, "Connection is used by a directory")
@@ -2144,7 +2166,7 @@ def update_directory(did: str, x: Directory):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         row = c.execute("SELECT * FROM directories WHERE id=?", (did,)).fetchone()
-        if row is None:
+        if row is None or not resource_access.directory_allowed(c, MOUNTS, row):
             raise HTTPException(404, "Directory not found")
         values = directory_values(x, c)
         used = c.execute("SELECT 1 FROM jobs WHERE source_directory=? OR dest_directory=?", (did, did)).fetchone()
@@ -2157,6 +2179,9 @@ def update_directory(did: str, x: Directory):
 def delete_directory(did: str):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
+        row = c.execute("SELECT * FROM directories WHERE id=?", (did,)).fetchone()
+        if row is None or not resource_access.directory_allowed(c, MOUNTS, row):
+            raise HTTPException(404, "Directory not found")
         if c.execute("SELECT 1 FROM jobs WHERE source_directory=? OR dest_directory=?", (did, did)).fetchone():
             raise HTTPException(409, "Directory is used by a job")
         c.execute("DELETE FROM directories WHERE id=?", (did,))
@@ -2208,6 +2233,7 @@ def get_job_access(jid: str, request: Request):
             raise HTTPException(404, "Job not found.")
         accounts = access_accounts(c, user)
         return {"policy": job_access.policy(c, jid), "accounts": accounts, "role": user["role"],
+                "available_roles": custom_roles.role_choices(c, user, "job"),
                 "current_user_id": user["id"]}
 
 
@@ -2254,6 +2280,7 @@ def get_resource_access(kind, rid, request):
     with db() as c:
         resource_editor(c, kind, rid, user)
         return {"policy": resource_access.policy(c, kind, rid), "accounts": access_accounts(c, user),
+                "available_roles": custom_roles.role_choices(c, user, kind),
                 "role": user["role"], "current_user_id": user["id"]}
 
 
@@ -2609,8 +2636,14 @@ def run_detail(rid: str):
 
 
 @app.get('/api/status')
-def status():
+def status(request: Request):
+    user = request.state.user
     with db() as c:
+        if custom_roles.custom(user["role"]):
+            grants = custom_roles.grants(c, user["role"])
+            if not (custom_roles.permits(grants, "sync") or custom_roles.permits(grants, "dashboard")):
+                return {'active': [], 'progress': {}, 'timezone': app_timezone(), 'traffic': [0] * 60,
+                        'sample_time': int(time.time())}
         with GUARD:
             visible_active = [jid for jid in LOCKS if job_access.visible(c, jid)]
             with PROGRESS_LOCK:
@@ -2636,7 +2669,7 @@ def dashboard_overview(period: Literal["today", "week"] = "today"):
 @app.get('/api/settings')
 def settings(request: Request):
     user = request.state.user
-    if user["role"] != "admin":
+    if user["role"] != "admin" and not custom_roles.custom(user["role"]):
         return {"timezone": app_timezone(), "clock_hours": preference("clock_hours", "24"),
                 "clock_date": preference("clock_date", "short"),
                 "profile": preference(f'profile:{user["id"]}', {"display_name": user["username"], "email": ""}),
@@ -2644,7 +2677,7 @@ def settings(request: Request):
     notices=notification_config()
     with db() as c:
         idle = auth.idle_minutes(c)
-    return {'timezone':app_timezone(),'idle_minutes':idle,'dashboard_show_manual':preference('dashboard_show_manual',False),
+    result = {'timezone':app_timezone(),'idle_minutes':idle,'dashboard_show_manual':preference('dashboard_show_manual',False),
             'resource_access_enabled':preference('resource_access_enabled',False),
             'strict_resource_access':preference('strict_resource_access',False),
             'critical_verification':preference('critical_verification',True),
@@ -2655,6 +2688,24 @@ def settings(request: Request):
             'notification_types':preference('notification_types',DEFAULT_NOTICE_TYPES),
             'notifications':{k:notification_providers.public_config(k, v) for k,v in notices.items()},
             'version':app.version}
+    if custom_roles.custom(user["role"]):
+        with db() as c:
+            grants = custom_roles.grants(c, user["role"])
+        groups = {
+            "settings.general": ("timezone", "idle_minutes", "dashboard_show_manual", "clock_hours", "clock_date"),
+            "settings.security": ("resource_access_enabled", "strict_resource_access", "critical_verification"),
+            "settings.profile": ("profile", "avatar"),
+            "settings.notifications": ("notification_types", "notifications"),
+        }
+        visible = {"version": result["version"]}
+        for area, keys in groups.items():
+            if custom_roles.permits(grants, area):
+                visible.update({key: result[key] for key in keys})
+        # Time and clock formatting are used by the application shell.
+        for key in ("timezone", "clock_hours", "clock_date"):
+            visible.setdefault(key, result[key])
+        return visible
+    return result
 
 
 class ChangelogSeen(BaseModel):
@@ -2790,14 +2841,8 @@ def notice_settings(provider: str, data: NoticeSettings):
         raise HTTPException(404, 'Unknown integration')
     with NOTICE_LOCK:
         configs = notification_config()
-        config = data.model_dump()
-        if not config['token']:
-            config['token'] = configs.get(provider, {}).get('token', '')
-        if provider == 'sns' and not config['access_key']:
-            config['access_key'] = configs.get(provider, {}).get('access_key', '')
-        if provider in notification_providers.PRIVATE_TARGETS and not config['target']:
-            config['target'] = configs.get(provider, {}).get('target', '')
         try:
+            config = notification_providers.merge_config(provider, data.model_dump(), configs.get(provider))
             notification_providers.validate(provider, config)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
@@ -3788,4 +3833,12 @@ def index(request: Request):
 from .operations_routes import router as operations_router
 app.include_router(operations_router)
 from .request_metrics_routes import install as install_request_metrics
-install_request_metrics(app, lambda: sched.cink_metrics.snapshot(), lambda: SYNC_QUEUE.snapshot())
+def can_view_network_metrics(user):
+    if not custom_roles.custom(user.get("role")):
+        return False
+    with db() as c:
+        return custom_roles.permits(custom_roles.grants(c, user["role"]), "settings.network")
+
+
+install_request_metrics(app, lambda: sched.cink_metrics.snapshot(), lambda: SYNC_QUEUE.snapshot(),
+                        can_view_network_metrics)

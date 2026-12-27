@@ -3,7 +3,7 @@ import { Box, Button, Flex, Heading, Input, Stack, Text } from "@chakra-ui/react
 import { apiRequest, apiSlice } from "../api";
 import { store } from "../store";
 import {PasswordStrength} from "../PasswordStrengthMeter";
-import {canOpenPage} from "../access";
+import {canOpenPage,firstAccessiblePage} from "../access";
 import {SessionContext, type WorkspaceSession} from "../sessionContext";
 import {useUserTheme} from "../userTheme";
 import {MfaSetupGuide,RecoveryCodeList} from "./MfaSetup";
@@ -102,11 +102,11 @@ export function AuthGate({children}:{children:ReactNode}) {
  if(session.authenticated&&!session.must_change&&session.force_mfa&&!session.mfa_enabled)return <RequiredMfa password={loginPassword.current} onDone={next=>{loginPassword.current="";setSession(next)}} onLogout={()=>void logout()}/>;
  if(session.authenticated&&!session.must_change){
   if(!themeReady)return <Box p="6">Loading workspace…</Box>;
-  if(!session.role||!["admin","network","general"].includes(session.role)){
+  if(!session.role||(!["admin","network","general"].includes(session.role)&&!session.role.startsWith("custom:"))){
    return <Box p="6"><Text role="alert">Your account permissions could not be loaded.</Text><Button onClick={()=>void logout()}>Sign out</Button></Box>;
   }
-  if(!canOpenPage(session.role,location.pathname.split("/")[2]||"dashboard",location.hash)){
-   location.replace("/ui/dashboard");return null;
+  if(!canOpenPage(session.role,location.pathname.split("/")[2]||"dashboard",location.hash,session.permissions)){
+   location.replace(firstAccessiblePage(session));return null;
   }
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
  }

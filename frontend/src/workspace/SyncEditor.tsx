@@ -1,3 +1,4 @@
+import {canReadOptionalArea} from "../access";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Legacy API payloads contain heterogeneous fields. */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
@@ -23,8 +24,9 @@ function Select({label,value,options,onChange}:{label:string;value:string;option
   return <Box><Text mb="1">{label}</Text><select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>{options.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Box>;
 }
 export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row|null;initial?:GuideValues;onClose:()=>void;onSaved:()=>void;timezone?:string}) {
-  const role=useWorkspaceSession()?.role;
-  const canAddDirectory=role==="admin"||role==="network";
+  const session=useWorkspaceSession();
+ const role=session?.role;
+  const canAddDirectory=role==="admin"||role==="network"||session?.permissions?.directories==="write";
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const d=dialog.current;d?.showModal();return()=>d?.close()},[]);
   const [dirs,setDirs]=useState<Directory[]>([]),[mounts,setMounts]=useState<Mount[]>([]),[sources,setSources]=useState<Connection[]>([]);
@@ -64,7 +66,7 @@ export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row
   const [confirmation,setConfirmation]=useState<{title:string;message:string;resolve:(v:boolean)=>void}|null>(null);
   function confirmChange(title:string,message:string){return new Promise<boolean>(resolve=>setConfirmation({title,message,resolve}))}
   function finishConfirmation(value:boolean){confirmation?.resolve(value);setConfirmation(null)}
-  useEffect(()=>{Promise.all([apiRequest<Directory[]>("directories"),apiRequest<Mount[]>("mounts"),apiRequest<Connection[]>("connections")])
+  useEffect(()=>{Promise.all([canReadOptionalArea(session,"directories")?apiRequest<Directory[]>("directories"):Promise.resolve([] as Directory[]),canReadOptionalArea(session,"directories")?apiRequest<Mount[]>("mounts"):Promise.resolve([] as Mount[]),canReadOptionalArea(session,"sources")?apiRequest<Connection[]>("connections"):Promise.resolve([] as Connection[])])
     .then(([d,m,s])=>{setDirs(d);setMounts(m);setSources(s)}).catch(e=>setError(e.message))},[]);
   const update=(key:string,value:unknown)=>setForm((f:Row)=>({...f,[key]:value}));
   const field=(label:string,key:string,type="text",min?:number,max?:number)=><Box className={key==="retry_delay"||key==="reserve_mib"?"compact-safety-field":undefined}><Text mb="1">{label}</Text><Input aria-label={label} type={type} min={min} max={max} required={type==="number"||key==="name"} value={form[key]??""} onChange={e=>update(key,type==="number"?Number(e.target.value):e.target.value)}/></Box>;

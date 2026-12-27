@@ -142,10 +142,10 @@ class Endpoint:
         component(name, allow_colon=bool(self.remote and self.remote.c["protocol"] == "webdav"))
 
 
-def digest(endpoint, path, entry, cancel, output=None, on_bytes=None):
+def digest(endpoint, path, entry, cancel, output=None, on_bytes=None, limiter=None):
     if endpoint.info(path) != entry:
         raise remote_write.RemoteSyncError("File changed during verification.")
-    sink = remote_sync.DigestSink(cancel, output, on_bytes)
+    sink = remote_sync.DigestSink(cancel, output, on_bytes, limiter if endpoint.remote else None)
     endpoint.read(path, sink)
     if (entry.size is not None and sink.size != entry.size) or endpoint.info(path) != entry:
         raise remote_write.RemoteSyncError("File changed during verification.")
@@ -260,7 +260,7 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                 # Timestamps can be coarse or preserved by external tools.
                 if e:
                     with track(progress, path, e.size, "Comparing file contents") as report:
-                        hashes.append(digest(endpoint, path, e, cancel, on_bytes=report)[0])
+                        hashes.append(digest(endpoint, path, e, cancel, on_bytes=report, limiter=limiter)[0])
                 else:
                     hashes.append(None)
             ha, hb = hashes
@@ -357,7 +357,7 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                     if se.size is not None and shutil.disk_usage(tempfile.gettempdir()).free < se.size + reserve:
                         raise remote_write.RemoteSyncError("Insufficient temporary storage space.")
                     with track(progress, path, se.size, "Preparing source", "Preparing") as report:
-                        h, size = digest(src, path, se, cancel, temp, on_bytes=report)
+                        h, size = digest(src, path, se, cancel, temp, on_bytes=report, limiter=limiter)
                     if h != hashes[direction]:
                         raise remote_write.RemoteSyncError("Source changed after planning.")
                     if dst.root and shutil.disk_usage(dst.root).free < size + reserve:
@@ -376,13 +376,13 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                     raise remote_write.RemoteSyncError("Staged file size check failed.")
                 if job.get("verify_transfers", True):
                     with track(progress, path, size, "Verifying staged file") as report:
-                        if digest(dst, stage, staged, cancel, on_bytes=report)[0] != h:
+                        if digest(dst, stage, staged, cancel, on_bytes=report, limiter=limiter)[0] != h:
                             raise remote_write.RemoteSyncError("Staged file verification failed.")
                 if src.info(path) != se or dst.info(path) != de:
                     raise remote_write.RemoteSyncError("A file changed during transfer.")
                 if de:
                     with track(progress, path, de.size, "Checking target before replacement") as report:
-                        if digest(dst, path, de, cancel, on_bytes=report)[0] != hashes[1-direction]:
+                        if digest(dst, path, de, cancel, on_bytes=report, limiter=limiter)[0] != hashes[1-direction]:
                             raise remote_write.RemoteSyncError("Target changed during transfer.")
                     backup = posixpath.join(parent, ".cink-" + ("conflict-" if conflict else "version-") + uuid.uuid4().hex)
                     dst.move(path, backup)
@@ -392,7 +392,7 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                         if not saved:
                             raise remote_write.RemoteSyncError("Target changed before publication.")
                         with track(progress, path, saved.size, "Checking preserved version") as report:
-                            if digest(dst, backup, saved, cancel, on_bytes=report)[0] != hashes[1-direction]:
+                            if digest(dst, backup, saved, cancel, on_bytes=report, limiter=limiter)[0] != hashes[1-direction]:
                                 raise remote_write.RemoteSyncError("Target changed before publication.")
                     if cancel.is_set():
                         raise InterruptedError()
@@ -411,7 +411,7 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                     raise remote_write.RemoteSyncError("Published file is missing.")
                 if job.get("verify_transfers", True):
                     with track(progress, path, size, "Verifying published file") as report:
-                        if digest(dst, path, final, cancel, on_bytes=report)[0] != h:
+                        if digest(dst, path, final, cancel, on_bytes=report, limiter=limiter)[0] != h:
                             raise remote_write.RemoteSyncError("Published file verification failed.")
                 current = (se, final) if direction == 0 else (final, se)
                 save(path, (h, *current))

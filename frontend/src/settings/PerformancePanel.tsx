@@ -70,22 +70,19 @@ export function PerformancePanel() {
     <Flex justify="space-between" align="center" gap="3" wrap="wrap">
       <Box>
         <Text as="h3" id="performance-title" fontWeight="semibold">API performance</Text>
-        <Text className="info-note">Recent process-local request timings. Refresh manually for a new snapshot.</Text>
+        <Text className="info-note">Recent process-local route timings and status counts. URLs, query strings and payloads are excluded. Refresh manually for a new snapshot.</Text>
       </Box>
       <Button type="button" variant="outline" disabled={loading} onClick={() => void refresh()}>
         {loading ? "Refreshing…" : "Refresh metrics"}
       </Button>
     </Flex>
-    <Text className="info-note">Only route templates, methods, status counts and durations are sampled. Actual URLs, query strings and payloads are excluded. Samples reset when the service restarts.</Text>
     {error && <Text role="alert" color="fg.error">{error}{snapshot && " Previous snapshot shown."}</Text>}
     {snapshot && <>
       {snapshot.scheduler && <section aria-label="Scheduler performance">
         <Text as="h4" fontWeight="semibold">Scheduler</Text>
         <Text className="info-note">
           Since service start · {number.format(snapshot.scheduler.submitted)} submitted · {number.format(snapshot.scheduler.max_instance_skips)} skipped for concurrency · {number.format(snapshot.scheduler.missed)} missed · {number.format(snapshot.scheduler.errors)} errors
-        </Text>
-        <Text className="info-note">
-          Submission delay p50 / p95 · {snapshot.scheduler.submission_p50_ms == null ? "No samples" :
+          {" · "}Submission delay p50 / p95 · {snapshot.scheduler.submission_p50_ms == null ? "No samples" :
             `${number.format(snapshot.scheduler.submission_p50_ms)} / ${number.format(snapshot.scheduler.submission_p95_ms ?? 0)} ms`}
           {" · "}{number.format(snapshot.scheduler.delay_samples)} recent samples
         </Text>
@@ -94,9 +91,7 @@ export function PerformancePanel() {
         <Text as="h4" fontWeight="semibold">Filesystem queue</Text>
         <Text className="info-note">
           {number.format(snapshot.filesystem_queue.waiting)} waiting · {number.format(snapshot.filesystem_queue.acquired)} acquired · {number.format(snapshot.filesystem_queue.cancelled)} cancelled · {number.format(snapshot.filesystem_queue.errors)} errors
-        </Text>
-        <Text className="info-note">
-          Successful lock wait p50 / p95 · {snapshot.filesystem_queue.wait_p50_ms == null ? "No samples" :
+          {" · "}Successful lock wait p50 / p95 · {snapshot.filesystem_queue.wait_p50_ms == null ? "No samples" :
             `${number.format(snapshot.filesystem_queue.wait_p50_ms)} / ${number.format(snapshot.filesystem_queue.wait_p95_ms ?? 0)} ms`}
           {" · "}{number.format(snapshot.filesystem_queue.wait_samples)} recent samples
         </Text>

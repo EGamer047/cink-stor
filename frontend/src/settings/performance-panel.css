@@ -23,3 +23,7 @@
   padding: 0.5rem 0.75rem;
   white-space: nowrap;
 }
+
+.performance-table-scroll thead th { color: var(--cink-soft, var(--soft)); font-size: .85rem; }
+.performance-table-scroll tbody th { white-space: normal; overflow-wrap: anywhere; min-width: 140px; }
+.performance-panel section { border-top: 1px solid var(--cink-edge, var(--edge)); padding-top: 12px; }

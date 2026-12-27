@@ -1,0 +1,34 @@
+.settings-control-card {
+  border: 1px solid var(--cink-edge, var(--edge));
+  border-radius: 12px;
+  background: var(--cink-card, var(--card));
+  padding: clamp(14px, 2vw, 22px);
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.settings-control-card h3, .settings-control-header h3 { font-size: 1.1rem; font-weight: 700; }
+.settings-control-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.settings-control-header > div { flex: 1 1 220px; }
+.settings-table-wrap { width: 100%; overflow-x: auto; }
+.settings-table-wrap table { width: 100%; border-collapse: collapse; text-align: left; }
+.settings-table-wrap th, .settings-table-wrap td { padding: 10px 12px; border-bottom: 1px solid var(--cink-edge, var(--edge)); vertical-align: top; }
+.settings-table-wrap thead th { color: var(--cink-soft, var(--soft)); font-size: .85rem; }
+.role-list, .role-editor { display: grid; gap: 12px; min-width: 0; }
+.role-list-row, .role-actions, .role-editor footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.role-list-row { padding: 10px 0; border-bottom: 1px solid var(--cink-edge, var(--edge)); }
+.role-list-row small { display: block; color: var(--cink-soft, var(--soft)); }
+.role-editor footer { justify-content: flex-end; }
+.react-settings-layout dialog:has(.role-editor) { width: min(700px, 95vw); max-width: min(700px, 95vw); }
+.role-editor .settings-table-wrap { max-height: 55vh; overflow: auto; }
+.react-settings-layout .settings-form { min-width: 0; }
+.react-settings-layout .settings-form > button { justify-self: start; }
+.react-settings-layout fieldset:has(> .chakra-stack), .react-settings-layout fieldset:has(> .general-controls) {
+  display: block; border: 0; padding: 0; margin: 0; min-width: 0;
+}
+.react-settings-layout .settings-control-card .settings-form { max-width: 420px; }
+.settings-control-card a { color: var(--cink-accent, var(--mint)); text-decoration: underline; }
+@media (max-width: 600px) {
+  .settings-table-wrap th, .settings-table-wrap td { padding: 8px; }
+  .settings-control-header > button { width: 100%; }
+}

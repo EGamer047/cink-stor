@@ -1,3 +1,4 @@
+import {canReadOptionalArea} from "../access";
 import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "../api";
 import { Modal } from "../Modal";
@@ -19,8 +20,9 @@ function jobSettings(settings?:Record<string,unknown>){
 }
 
 export function SyncGuide({onClose,onContinue,onDirect,onSaved,preview=false}:{onClose:()=>void;onContinue:(values:GuideValues)=>void;onDirect:()=>void;onSaved:()=>void;preview?:boolean}) {
- const role=useWorkspaceSession()?.role;
- const canAdd=role==="admin"||role==="network";
+ const session=useWorkspaceSession();
+ const role=session?.role;
+ const canAdd=role==="admin"||role==="network"||session?.permissions?.directories==="write";
  const [adding,setAdding]=useState<"source"|"dest"|null>(null);
  const [mounts,setMounts]=useState<Mount[]>([]),[sources,setSources]=useState<Connection[]>([]);
  const [reload,setReload]=useState(0);
@@ -53,7 +55,7 @@ export function SyncGuide({onClose,onContinue,onDirect,onSaved,preview=false}:{o
   setTemplates(t=>t.filter(x=>x.id!==template));setTemplate("");setTemplateNotice("");
  }catch(e){setError((e as Error).message)}}
  const [options,setOptions]=useState<Array<{value:string;label:string;endpoint:string;path:string;writable:boolean}>>([]);
- useEffect(()=>{if(preview)return;let live=true;void Promise.all([apiRequest<Directory[]>("directories"),apiRequest<Mount[]>("mounts"),apiRequest<Connection[]>("connections")])
+ useEffect(()=>{if(preview)return;let live=true;void Promise.all([canReadOptionalArea(session,"directories")?apiRequest<Directory[]>("directories"):Promise.resolve([] as Directory[]),canReadOptionalArea(session,"directories")?apiRequest<Mount[]>("mounts"):Promise.resolve([] as Mount[]),canReadOptionalArea(session,"sources")?apiRequest<Connection[]>("connections"):Promise.resolve([] as Connection[])])
   .then(([dirs,mounts,sources])=>{if(!live)return;setMounts(mounts);setSources(sources);
    const writable=(id:string|null)=>!id||canWriteSource(sources.find(s=>s.id===id));
    setOptions([...dirs.filter(d=>d.mount?mounts.some(m=>m.id===d.mount&&m.available):sources.some(s=>s.id===d.connection_id))

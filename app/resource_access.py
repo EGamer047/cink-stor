@@ -16,7 +16,9 @@ def policy(c, kind, rid):
 
 
 def manage(c, kind, rid, user):
-    return bool(access_feature.enabled(c) and user and user["role"] in ("admin", "network") and
+    from . import custom_roles
+    return bool(access_feature.enabled(c) and user and
+                (user["role"] in ("admin", "network") or custom_roles.manages(c, user["role"], kind)) and
                 (user["role"] == "admin" or
                  (policy(c, kind, rid)["authority"] != "admin" and job_access.permits(policy(c, kind, rid), user))))
 
@@ -30,16 +32,19 @@ def save(c, kind, rid, user, data):
         c.execute("DELETE FROM resource_access WHERE kind=? AND resource_id=?", (kind, rid))
         return
     roles, users = set(data.roles), set(data.users)
+    from . import custom_roles
+    if any(not custom_roles.valid_role(c, role) for role in roles):
+        raise HTTPException(400, "Choose existing roles.")
     accounts = {r["id"]: r["role"] for r in c.execute("SELECT id,role FROM owner WHERE enabled=1")}
     if any(uid not in accounts for uid in users):
         raise HTTPException(400, "Choose enabled accounts.")
     if kind == "source" and ("general" in roles or any(accounts[u] == "general" for u in users)):
         raise HTTPException(400, "General users cannot be selected for sync source access controls.")
-    if user["role"] == "network" and ("admin" in roles or any(accounts[u] == "admin" for u in users)):
+    if user["role"] != "admin" and ("admin" in roles or any(accounts[u] == "admin" for u in users)):
         raise HTTPException(403, "Network users cannot restrict administrators.")
     users.add(user["id"])
     c.execute("INSERT OR REPLACE INTO resource_access VALUES(?,?,?,?,?)",
-              (kind, rid, json.dumps(sorted(roles)), json.dumps(sorted(users)), user["role"]))
+              (kind, rid, json.dumps(sorted(roles)), json.dumps(sorted(users)), "admin" if user["role"] == "admin" else "network"))
 
 
 def local_path(mounts, mount, path):
@@ -70,6 +75,9 @@ def remote_settings_allowed(c, settings, path="", recursive=False, user=None):
     user = user or job_access.current_user.get()
     if not user or not access_feature.enabled(c):
         return True
+    if (str(user["role"]).startswith("custom:") and "id" in settings.keys()
+            and not job_access.permits(policy(c, "source", settings["id"]), user)):
+        return False
     target = remote_path(settings, path)
     ident = identity(settings)
     for row in c.execute("SELECT * FROM resource_access"):
@@ -99,6 +107,8 @@ def allowed(c, mounts, kind, rid, path="", recursive=False, user=None):
         connection = c.execute("SELECT * FROM connections WHERE id=?", (rid,)).fetchone()
         if not connection:
             return True
+        if str(user["role"]).startswith("custom:") and not job_access.permits(policy(c, "source", rid), user):
+            return False
         target = remote_path(connection, path)
     if target is None:
         return True

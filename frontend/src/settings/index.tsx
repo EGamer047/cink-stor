@@ -3,14 +3,16 @@ import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { Box, Button, Heading, Input, Stack, Text, Flex } from "@chakra-ui/react";
 import { apiRequest } from "../api";
 import {useWorkspaceSession} from "../sessionContext";
-import {settingsTabsForRole} from "../access";
+import {settingsTabsForRole,hasPermission} from "../access";
 import {arrowFocus} from "../workspace/useKeyboardShortcuts";
 import { ThemeControls } from "./ThemeControls";
 import { RecoveryControls } from "./RecoveryControls";
 import { Changelog } from "./Changelog";
 import { AppDetails } from "./AppDetails";
 import { Logs } from "./Logs";
-import { PerformancePanel } from "./PerformancePanel";
+import { SecurityControls } from "./SecurityControls";
+import { NetworkControls } from "./NetworkControls";
+import "./settings-controls.css";
 import "./settings-parity.css";
 import "./settings-annotations.css";
 import { GeneralControls } from "./GeneralControls";
@@ -24,10 +26,10 @@ import { SettingsSectionActivity } from "./sectionActivity";
 type Data = Record<string, any>;
 export function SettingsPage({section}:{section?:string} = {}) {
  const currentSession=useWorkspaceSession();
- const restricted=currentSession?.role!=="admin";
- const initialTab=()=>({general:"General",profile:"Profile",security:"Profile",notifications:"Notifications",logs:"Logs",theme:"Theme",backups:"Backups","app-details":"App details",changelog:"Changelog",all:"All settings"} as Record<string,string>)[location.hash.slice(1)]||"All settings";
- const restrictedTab=()=>initialTab()==="Theme"?"Theme":"Profile";
- const [tab,setTab]=useState(()=>restricted?restrictedTab():section||initialTab()),[search,setSearch]=useState(""),[data,setData]=useState<Data>({}),[session,setSession]=useState<Data>(currentSession||{}),[error,setError]=useState("");
+ const restricted=currentSession?.role!=="admin"&&!currentSession?.role?.startsWith("custom:");
+ const tabs=settingsTabsForRole(currentSession?.role,currentSession?.permissions);
+ const initialTab=()=>{const name=({"general":"General",profile:"Profile",security:"Security",network:"Network",notifications:"Notifications",logs:"Logs",theme:"Theme",backups:"Backups","app-details":"App details",changelog:"Changelog",all:"All settings","all-settings":"All settings"} as Record<string,string>)[location.hash.slice(1)];return name&&tabs.includes(name)?name:tabs[0]||"Profile"};
+ const [tab,setTab]=useState(()=>section||initialTab()),[search,setSearch]=useState(""),[data,setData]=useState<Data>({}),[session,setSession]=useState<Data>(currentSession||{}),[error,setError]=useState("");
  const patchVersion=useRef(0),requestVersion=useRef(0);
  const patches=useRef<VersionedSettingsPatches>(new Map());
  const [releaseNotice,setReleaseNotice]=useState<{version:string;unread:boolean}|null>(null);
@@ -57,18 +59,17 @@ export function SettingsPage({section}:{section?:string} = {}) {
   return()=>{observer.disconnect();if(typeof CSS!=="undefined"&&"highlights" in CSS)CSS.highlights.delete("settings-match");panel.querySelectorAll(".setting-match-field").forEach(el=>el.classList.remove("setting-match-field"))};
  },[search,tab,section]);
 
- const tabs=settingsTabsForRole(currentSession?.role);
  useLayoutEffect(()=>{
   if(!section)window.scrollTo({top:0,left:0,behavior:"auto"});
  },[tab,section]);
  function selectTab(tab:string) {
-  if(restricted&&!["Profile","Theme"].includes(tab))return;
+  if(!tabs.includes(tab))return;
   setTab(tab);
   const slug=tab.toLowerCase().replaceAll(" ","-");
   if(location.hash!=="#"+slug)history.pushState(null,"","#"+slug);
  }
  useEffect(()=>{
-  const restore=()=>{if(!section)setTab(restricted?restrictedTab():initialTab())};
+  const restore=()=>{if(!section)setTab(initialTab())};
   window.addEventListener("popstate",restore);window.addEventListener("hashchange",restore);
   return()=>{window.removeEventListener("popstate",restore);window.removeEventListener("hashchange",restore)};
  },[restricted,section]);
@@ -85,7 +86,7 @@ export function SettingsPage({section}:{section?:string} = {}) {
   setData(d=>({...d,...patch}));
  }),[]);
  useEffect(()=>{void reload();return()=>{requestVersion.current++}},[]);
- if(data.critical_verification===undefined&& !restricted) return <Box role={error?"alert":"status"}>{error||"Loading settings…"}</Box>;
+ if(!Object.keys(data).length&& !restricted) return <Box role={error?"alert":"status"}>{error||"Loading settings…"}</Box>;
  return <Stack gap="4" className="react-settings-layout" display="flex" width="full" align="stretch">{!section&&<div data-tour="settings-nav" className="settings-sticky-nav">{!restricted&&<Box className="settings-search-field" data-tour="settings-search"><label>Search settings<Input type="search" aria-label="Search visible settings" placeholder="Search settings…" value={search} onChange={e=>{setSearch(e.target.value);if(e.target.value.trim()&&tab!=="All settings")selectTab("All settings")}}/></label><small role="status">{search.trim()?matches+" matching section"+(matches===1?"":"s"):""}</small></Box>}
  <Box className="react-settings-mobile" data-tour="settings-mobile-tabs"><label>Settings section <select data-tour={!restricted?"settings-all-mobile":undefined} aria-label="Settings section" value={tab} onChange={e=>selectTab(e.target.value)}>{tabs.map(t=><option key={t} value={t}>{t==="Profile"?"User Profile":t==="All settings"?"All Settings":t==="Changelog"&&releaseNotice?.unread?"Changelog (New)":t}</option>)}</select></label></Box>
  <Flex className="react-settings-tabs" onKeyDown={e=>arrowFocus(e,"button")} data-tour="settings-tabs" wrap="wrap" gap="2">{tabs.map(t=><Button key={t} data-tour={t==="All settings"?"settings-all":undefined} aria-current={t===tab?"page":undefined} variant={t===tab?"solid":"outline"} onClick={()=>selectTab(t)}>{t==="Profile"?"User Profile":t==="All settings"?"All Settings":t}{t==="Changelog"&&releaseNotice?.unread&&<span className="settings-new-badge">New</span>}</Button>)}</Flex>
@@ -96,17 +97,19 @@ export function SettingsPage({section}:{section?:string} = {}) {
  <summary style={{cursor:"pointer",padding:"12px",fontWeight:600}}>{t==="Profile"?"User Profile":t}</summary>
  <LazySection section={t}/>
  </details>)}</Stack>{!!search.trim()&&!matches&&<p>No matching settings found.</p>}</article> :  <Box data-tour="settings-panel" id={section?undefined:"settings-panel"} className={"settings-panel "+(section?"nested-settings-panel":"")}><Stack gap="3">{!section&&tab!=="Theme"&&<Heading size="lg">{tab==="Profile"?"User Profile":tab}</Heading>}
- {tab==="General"&&<GeneralControls data={data} mfa={!!session.mfa_enabled}/>}
+ {tab==="General"&&<fieldset disabled={!hasPermission(currentSession,"settings.general",true)}><GeneralControls data={data}/></fieldset>}
+ {tab==="Security"&&<SecurityControls data={data} mfa={!!session.mfa_enabled} admin={currentSession?.role==="admin"}/>}
+ {tab==="Network"&&<NetworkControls canWrite={hasPermission(currentSession,"settings.network",true)}/>}
  {tab==="Profile"&&<div className="profile-intro"><Text className="info-note">Manage your Cink Stor account and sign-in security.</Text>
   <span className="profile-role">Role · {({admin:"Admin user",network:"Network user",general:"General user"} as Record<string,string>)[currentSession?.role||""]||"Unknown"}</span></div>}
- {tab==="Profile"&&<AvatarControls username={session.username} avatar={data.avatar||null} onSaved={()=>void reload()}/>}
+ {tab==="Profile"&&<fieldset disabled={currentSession?.role?.startsWith("custom:")&&!hasPermission(currentSession,"settings.profile",true)}><AvatarControls username={session.username} avatar={data.avatar||null} onSaved={()=>void reload()}/></fieldset>}
  {tab==="Profile"&&<ProfileSecurity session={session} onSaved={()=>void reload()}/>}
- {tab==="Notifications"&&<NotificationControls data={data} onSaved={()=>void reload()}/>}
- {tab==="Logs"&&<><Logs/>{!restricted&&<PerformancePanel/>}</>}
+ {tab==="Notifications"&&<fieldset disabled={!hasPermission(currentSession,"settings.notifications",true)}><NotificationControls data={data} onSaved={()=>void reload()}/></fieldset>}
+ {tab==="Logs"&&<Logs/>}
  {tab==="App details"&&<AppDetails/>}
  {tab==="Changelog"&&<Changelog/>}
- {tab==="Theme"&&<ThemeControls hideHeading={!!section}/>}
- {tab==="Backups"&&<RecoveryControls mfa={!!session.mfa_enabled} clock={data} critical={data.critical_verification??true} onSaved={()=>void reload()}/>}
+ {tab==="Theme"&&<fieldset disabled={currentSession?.role?.startsWith("custom:")&&!hasPermission(currentSession,"settings.theme",true)}><ThemeControls hideHeading={!!section}/></fieldset>}
+ {tab==="Backups"&&<fieldset disabled={!hasPermission(currentSession,"settings.backups",true)}><RecoveryControls mfa={!!session.mfa_enabled} clock={data} critical={data.critical_verification??true} onSaved={()=>void reload()}/></fieldset>}
 
  </Stack></Box>}</Stack>;
 }

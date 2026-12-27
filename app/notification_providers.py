@@ -18,6 +18,27 @@ PROVIDERS = frozenset(("telegram", "gotify", "discord", "slack", "teams", "ntfy"
 PRIVATE_TARGETS = frozenset(("ntfy", "pushover", "sns"))
 
 
+def merge_config(provider, incoming, previous):
+    """Never forward a retained credential to a newly configured destination."""
+    config = dict(incoming)
+    previous = previous or {}
+    if provider == "sns" and not config["access_key"]:
+        config["access_key"] = previous.get("access_key", "")
+    if provider in PRIVATE_TARGETS and not config["target"]:
+        config["target"] = previous.get("target", "")
+    bound = {
+        "gotify": ("url",), "ntfy": ("url", "target"),
+        "pushover": ("target",), "email": ("smtp_host", "smtp_port", "smtp_username", "smtp_from", "target"),
+        "webhook": ("url",), "sns": ("target", "access_key"),
+    }.get(provider, ())
+    if previous.get("token") and not config["token"] and any(
+            config.get(key) != previous.get(key) for key in bound):
+        raise ValueError("Re-enter the credential when changing the integration destination or identity.")
+    if not config["token"]:
+        config["token"] = previous.get("token", "")
+    return config
+
+
 def sns_topic(value):
     # Restrict requests to AWS SNS topic ARNs, including FIFO topics.
     return re.fullmatch(r"arn:(aws|aws-us-gov|aws-cn):sns:([a-z]{2}(?:-gov)?-[a-z]+-\d):([0-9]{12}):([A-Za-z0-9_-]{1,256}(?:\.fifo)?)", value)

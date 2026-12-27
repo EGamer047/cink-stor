@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
 import backup from "./settings/BackupPasswordControls.tsx?raw";
-import general from "./settings/GeneralControls.tsx?raw";
+import security from "./settings/SecurityControls.tsx?raw";
 import profile from "./settings/ProfileSecurity.tsx?raw";
 import recovery from "./settings/RecoveryControls.tsx?raw";
 import workspace from "./workspace/index.tsx?raw";
@@ -11,7 +11,7 @@ import modal from "./Modal.tsx?raw";
 describe("direct dialog accessible names", () => {
   for (const [name, source, count] of [
     ["backup password", backup, 1],
-    ["general settings", general, 1],
+    ["security settings", security, 1],
     ["profile security", profile, 1],
     ["recovery", recovery, 1],
     ["workspace", workspace, 3],

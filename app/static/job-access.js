@@ -75,7 +75,9 @@
     });
     dialog.showModal();
     try {
-      const {policy,accounts,role,current_user_id}=await request(kind,id);
+      const {policy,accounts,role,current_user_id,available_roles}=await request(kind,id);
+      const choices=Array.isArray(available_roles)?available_roles.map(r=>[r.id,r.name]):Object.entries(roles);
+      for(const [id,name] of choices)roles[id]=name;
       content.replaceChildren();
       el("p","Choose who can access this "+({job:"sync job",directory:"directory",source:"sync source",mount:"mounted storage"}[kind])+".",content,"access-intro");
       if(kind==="directory")infoCard(content,"General users access directories through File Manager. These rules also restrict directory access there.");
@@ -86,7 +88,7 @@
       infoCard(limits,"Your account is included individually to prevent accidental loss of access. Another authorized manager can remove your access.");
       const roleGroup=el("fieldset","",limits,"access-role-group"); el("legend","Roles",roleGroup);
       const roleInputs=new Map();
-      for(const [value,label] of Object.entries(roles)){
+      for(const [value,label] of choices){
         if(kind==="source"&&value==="general")continue;
         if(role==="network"&&value==="admin")continue;
         const card=el("label","",roleGroup,"access-choice");

@@ -3,16 +3,18 @@ from time import perf_counter
 
 from fastapi import HTTPException, Request
 
+from . import global_network
 from .request_metrics import RequestMetrics
 
 
-def install(app, scheduler_snapshot=None, queue_snapshot=None):
+def install(app, scheduler_snapshot=None, queue_snapshot=None, can_view=None):
     metrics = RequestMetrics()
 
     @app.middleware("http")
     async def measure_api(request: Request, call_next):
         path = request.url.path
-        if not path.startswith("/api/") or path == "/api/performance":
+        if (not global_network.api_performance_enabled()
+                or not path.startswith("/api/") or path == "/api/performance"):
             return await call_next(request)
         start = perf_counter()
         status = 500
@@ -33,8 +35,10 @@ def install(app, scheduler_snapshot=None, queue_snapshot=None):
 
     @app.get("/api/performance")
     def performance(request: Request):
+        if not global_network.api_performance_enabled():
+            raise HTTPException(404, "API performance monitoring is disabled.")
         user = getattr(request.state, "user", None)
-        if not user or user["role"] != "admin":
+        if not user or (user["role"] != "admin" and not (can_view and can_view(user))):
             raise HTTPException(403, "Administrator access required.")
         result = metrics.snapshot()
         result["scheduler"] = scheduler_snapshot() if scheduler_snapshot else None
