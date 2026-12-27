@@ -115,11 +115,14 @@ dialog.wait-dialog .wait-content { display: flex; align-items: center; gap: 14px
 .storage-check svg { display: block; width: 18px; height: 18px; }
 .storage-scroll-hint {
  position: absolute; inset-inline: 0; display: flex; justify-content: center;
- pointer-events: none; color: var(--soft);
+ pointer-events: none; color: var(--soft); height: 22px; align-items: center; opacity: .85;
 }
-.storage-scroll-up { top: 0; background: linear-gradient(var(--card),transparent); }
-.storage-scroll-down { bottom: 0; background: linear-gradient(transparent,var(--card)); }
+.storage-scroll-up { top: 0; background: linear-gradient(color-mix(in srgb,var(--card) 96%,transparent),transparent); }
+.storage-scroll-down { bottom: 0; background: linear-gradient(transparent,color-mix(in srgb,var(--card) 96%,transparent)); }
 .storage-scroll-hint svg {
  width: 16px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8;
  stroke-linecap: round; stroke-linejoin: round;
+}
+@media(min-width:601px) {
+ .react-modal .source-editor { margin-right: -18px; }
 }

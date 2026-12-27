@@ -1,7 +1,7 @@
 #side footer #health {display:flex;align-items:center;gap:7px}
-#side .health-indicator {display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+#side footer #health::before {content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;flex:none;margin:0}
 #side .collapsed-health-label {display:none}
-#side footer .global-throttling {display:flex;flex-direction:column;align-items:flex-start;gap:2px;color:var(--soft);line-height:1.4}
+#side footer .global-throttling {display:flex;align-items:center;gap:6px;color:var(--soft);line-height:1.4;white-space:nowrap}
 #side .throttle-rate {display:inline-flex;align-items:center;gap:6px;color:var(--gold,#efbb69)}
 #side .transfer-icons {display:inline-flex;align-items:center}
 #side .transfer-icons svg {width:15px;height:15px}

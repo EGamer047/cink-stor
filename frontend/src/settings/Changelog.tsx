@@ -14,7 +14,7 @@ function releaseDate(value?:string|null) {
 
 export function Changelog() {
  const [data,setData]=useState<{version:string;releases:Release[]}|null>(null),[error,setError]=useState("");
- const [size,setSize]=useState(10),[page,setPage]=useState(0);
+ const [size,setSize]=useState(5),[page,setPage]=useState(0);
  const load=()=>{setError("");void apiRequest<{version:string;releases:Release[]}>("changelog").then(setData).catch(e=>setError(e.message))};
  useEffect(load,[]);
  return <Stack gap="4" className="release-notes">
