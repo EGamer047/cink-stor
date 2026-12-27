@@ -649,7 +649,7 @@ async def lifespan(app):
         EVENT_MONITOR.retain(set())
 
 
-app = FastAPI(title="Cink Stor", version="1.0.7.9", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="Cink Stor", version="1.0.8.0", lifespan=lifespan, docs_url=None, redoc_url=None)
 
 
 @app.middleware("http")

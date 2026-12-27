@@ -803,7 +803,7 @@ try {
   await wait(()=>evaluate("!!document.querySelector('.theme-controls')"));
   await evaluate("[...document.querySelectorAll('.react-settings-tabs button')].find(b=>b.textContent==='User Profile').click()");
   await wait(()=>evaluate("!!document.querySelector('.profile-role')"));
-  assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.7.9')"));
+  assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.8.0')"));
   assert.ok(await evaluate("!!document.querySelector('#profile-button .profile-avatar')"));
   await command("Page.navigate",{url:url+"/ui/sync"});
   await wait(()=>evaluate("!!document.querySelector('main .source-header-action')"));

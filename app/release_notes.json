@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.0.8.0",
+    "date": "2026-12-27",
+    "summary": "Clearer workspace navigation, more notification options and improved memory visibility.",
+    "changes": {
+      "Navigation": [
+        "Keep the workspace visible while switching pages and show an accessible loading state.",
+        "Prefetch navigation pages when hovering or focusing their links."
+      ],
+      "Notifications": [
+        "Configure Discord, Slack, Microsoft Teams, ntfy, Pushover and email alongside Telegram and Gotify."
+      ],
+      "Memory": [
+        "Inspect process memory and container cache details in App details.",
+        "Reduce Python memory growth during large Mirror scans by using temporary disk-backed indexes and plans."
+      ]
+    }
+  },
+  {
     "version": "1.0.7.9",
     "date": "2026-12-26",
     "summary": "Cink Stor introduces the updated product identity across the application and documentation.",
