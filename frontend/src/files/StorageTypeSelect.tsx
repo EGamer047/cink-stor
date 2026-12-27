@@ -33,7 +33,13 @@ export function StorageTypeSelect({value,onChange}:{value:string;onChange:(value
  function close(focus=false){setOpen(false);if(focus)trigger.current?.focus()}
  function choose(index:number){onChange(storageTypes[index].id);close(true)}
  useEffect(()=>{if(!open)return;list.current?.focus();},[open]);
- useEffect(()=>{if(open)document.getElementById(id+"-option-"+active)?.scrollIntoView({block:"nearest"});},[active,id,open]);
+ useEffect(()=>{
+  const menu=list.current, option=document.getElementById(id+"-option-"+active);
+  if(!open||!menu||!option)return;
+  const bounds=menu.getBoundingClientRect(), item=option.getBoundingClientRect();
+  if(item.top<bounds.top)menu.scrollTop-=bounds.top-item.top;
+  else if(item.bottom>bounds.bottom)menu.scrollTop+=item.bottom-bounds.bottom;
+ },[active,id,open]);
  useEffect(()=>{
   if(!open)return;
   const outside=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))setOpen(false)};
