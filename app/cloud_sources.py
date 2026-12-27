@@ -26,7 +26,7 @@ FIELDS = {
     "gdrive": {"token", "client_id", "client_secret", "root_folder_id"},
     "onedrive": {"token", "client_id", "client_secret", "drive_id", "drive_type"},
     "mega": {"user", "pass"},
-    "s3": {"provider", "access_key_id", "secret_access_key", "region", "endpoint", "session_token"},
+    "s3": {"provider", "access_key_id", "secret_access_key", "region", "endpoint", "session_token", "anonymous"},
 }
 REQUIRED = {"gdrive": {"token"}, "onedrive": {"token", "drive_id", "drive_type"},
             "mega": {"user", "pass"}, "s3": {"provider", "access_key_id", "secret_access_key"}}
@@ -107,7 +107,16 @@ def parse_config(protocol, raw):
     """Parse a JSON object of rclone settings without allowing arbitrary options."""
     try:
         values = json.loads(raw)
-        if (not isinstance(values, dict) or not REQUIRED[protocol] <= values.keys()
+        if not isinstance(values, dict):
+            raise ValueError()
+        required = REQUIRED[protocol]
+        if protocol == "s3" and values.get("anonymous") == "true":
+            required = {"provider"}
+            if {"access_key_id", "secret_access_key", "session_token"} & values.keys():
+                raise ValueError()
+        elif protocol == "s3" and "anonymous" in values:
+            raise ValueError()
+        if (not required <= values.keys()
                 or not values.keys() <= FIELDS[protocol]
                 or any(not isinstance(v, str) or not v or len(v) > 16384 or "\n" in v or "\r" in v or "\x00" in v
                        for v in values.values())):
@@ -152,6 +161,7 @@ class CloudSource:
 
     def write_config(self, values):
         parser = configparser.RawConfigParser()
+        values = {k: v for k, v in values.items() if k != "anonymous"}
         parser["cink"] = {"type": PROVIDERS[self.c["protocol"]], **values}
         fd = os.open(self.config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf8") as output:
@@ -176,7 +186,7 @@ class CloudSource:
                 self.persist_config()
 
     def persist_config(self):
-        if not self.save_config or not self.config or not self.config.exists():
+        if self.c["protocol"] not in ("gdrive", "onedrive") or not self.save_config or not self.config or not self.config.exists():
             return
         parser = configparser.RawConfigParser()
         parser.read(self.config, encoding="utf8")

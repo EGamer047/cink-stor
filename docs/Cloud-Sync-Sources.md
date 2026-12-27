@@ -15,6 +15,8 @@ In Sync sources, select the provider and enter a single JSON object containing o
 | MEGA | `user`, `pass` | None |
 | S3 | `provider`, `access_key_id`, `secret_access_key` | `region`, `endpoint`, `session_token` |
 
+For a public S3 bucket, use `{"provider":"AWS","anonymous":"true"}` and optionally set `region`. Anonymous mode rejects credentials and remains read-only. The bucket must permit public listing and reads.
+
 The OAuth `token` is the JSON **string** from rclone configuration, including its refresh token. OneDrive `drive_type` is `personal`, `business` or `documentLibrary`. Configure the drive with rclone first to obtain its drive ID. Refreshed tokens are saved to the encrypted connection when the session closes, provided the saved credential has not changed. For MEGA, `pass` is the obscured value produced by `rclone config`; obscuring alone does not encrypt a password. For S3, use `AWS` or the rclone provider name and set an HTTPS endpoint for compatible services. Custom endpoints receive the supplied credentials and must be trusted.
 
 Examples of the JSON shape

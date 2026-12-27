@@ -43,6 +43,18 @@ class CloudSources(unittest.TestCase):
                                            "secret_access_key": "b", "endpoint": "http://localhost"}))
 
     @patch("app.cloud_sources.shutil.which", return_value="rclone")
+    def test_anonymous_s3_has_no_credentials(self, _which):
+        raw = '{"provider":"AWS","anonymous":"true"}'
+        self.assertEqual(parse_config("s3", raw)["anonymous"], "true")
+        source = CloudSource(self.connection("s3", raw))
+        source.open()
+        self.addCleanup(source.close)
+        self.assertNotIn("anonymous", source.config.read_text(encoding="utf8"))
+        for config in ('{"provider":"AWS"}', '{"provider":"AWS","anonymous":"true","access_key_id":"x"}'):
+            with self.assertRaises(ValueError):
+                parse_config("s3", config)
+
+    @patch("app.cloud_sources.shutil.which", return_value="rclone")
     def test_private_config_cleanup_and_refresh(self, _which):
         original = self.connection("gdrive", json.dumps({"token": '{"access_token":"old"}'}))
         saved = []
