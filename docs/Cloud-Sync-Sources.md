@@ -1,6 +1,12 @@
 # Cloud sync sources
 
-Google Drive, OneDrive, MEGA and S3 can be used as read-only sources for local or supported remote destinations. Browse folders, test access, analyze and run one-way copy jobs through the existing workspace. Cloud destinations, two-way sync, shared public links and cloud change monitoring are unavailable in this increment. The file manager can read cloud files and rejects writes to these sources.
+Google Drive, OneDrive, MEGA and S3 support browsing, analysis, one-way copy and writable destinations. Two-way sync requires writable access on both sides. Anonymous S3 remains read-only. File-manager writes to cloud sources remain unavailable.
+
+Cloud transfers require checksum verification. Publication uses a unique staging object, verified copies and immutable copy requests. Provider APIs do not universally support atomic no-clobber operations, so avoid concurrent external writers in the same folder. Failed publication can leave staging or conflict copies for recovery. Review these before removing them.
+
+One-way jobs can monitor cloud sources through polling. Polls run at most once per minute per job, with a quiet period and backoff after errors. Scans are limited to 2,000 folders, 20,000 entries and 45 seconds. Incomplete scans never trigger a sync. Changes that preserve both size and modification time cannot be detected. Monitoring is process-local and establishes a new baseline after restart.
+
+Google Drive and OneDrive folder links can be resolved in the source editor using an existing authorized cloud configuration. Google Drive resource keys are supported. OneDrive resolution uses Microsoft Graph with the supplied access token and requires access to the shared folder. Public MEGA links and arbitrary download URLs are unsupported. Link resolution does not create public links or grant access.
 
 ## Setup
 
@@ -10,8 +16,8 @@ In Sync sources, select the provider and enter a single JSON object containing o
 
 | Provider | Required fields | Optional fields |
 | --- | --- | --- |
-| Google Drive | `token` | `client_id`, `client_secret`, `root_folder_id` |
-| OneDrive | `token`, `drive_id`, `drive_type` | `client_id`, `client_secret` |
+| Google Drive | `token` | `client_id`, `client_secret`, `root_folder_id`, `resource_key` |
+| OneDrive | `token`, `drive_id`, `drive_type` | `client_id`, `client_secret`, `root_folder_id` |
 | MEGA | `user`, `pass` | None |
 | S3 | `provider`, `access_key_id`, `secret_access_key` | `region`, `endpoint`, `session_token` |
 
@@ -29,6 +35,6 @@ Examples of the JSON shape
 {"token":"{\"access_token\":\"EXAMPLE\",\"token_type\":\"Bearer\",\"refresh_token\":\"EXAMPLE\",\"expiry\":\"2030-01-01T00:00:00Z\"}"}
 ```
 
-Set the folder path relative to the configured drive root. For S3, use `/bucket-name/prefix` and grant list and object-read access to that bucket and prefix. Test the connection before saving. Select a folder, create a job and analyze it before syncing. Duplicate names in a cloud folder stop listing because path-based jobs cannot safely distinguish them. Public MEGA links are unsupported.
+Set the folder path relative to the configured drive root. For S3, use `/bucket-name/prefix` and grant list and object-read access, plus write and delete access for destinations. Other destinations require provider write permissions. Test the connection before saving. Select a folder, create a job and analyze it before syncing. Duplicate names in a cloud folder stop listing because path-based jobs cannot safely distinguish them.
 
 Provider setup references [Google Drive](https://rclone.org/drive/), [OneDrive](https://rclone.org/onedrive/), [MEGA](https://rclone.org/mega/), [S3](https://rclone.org/s3/).

@@ -2,6 +2,8 @@ import type {ReactNode} from "react";
 
 // Compact vector marks keep provider identification available without network requests.
 const marks: Record<string, ReactNode> = {
+ webhook: <><path d="M8 8a4 4 0 1 1 7 2m2 3a4 4 0 1 1-3 7M9 19a4 4 0 1 1-4-7m3-4 6 11m3-6-12 3" fill="none" stroke="#E6A85A" strokeWidth="2" strokeLinecap="round"/></>,
+ sns: <><rect x="2" y="2" width="20" height="20" rx="4" fill="#C925D1"/><path d="m5 7 7 5 7-5v10l-7-5-7 5Z" fill="none" stroke="white" strokeWidth="1.6" strokeLinejoin="round"/></>,
  telegram: <><path fill="#229ED9" d="M21.6 3.5 2.8 10.8c-1.3.5-1.3 1.3-.2 1.6l4.8 1.5 1.8 5.5c.2.6.1.8.7.8.4 0 .7-.2.9-.5l2.3-2.2 4.8 3.5c.9.5 1.6.2 1.9-.9L23 4.8c.3-1.4-.5-2-1.4-1.3Z"/><path fill="white" d="m8 13.5 11-7c.5-.3.9-.1.5.3l-9 8.2-.4 3.2-1.6-4.4Z"/></>,
  gotify: <><path fill="#32A852" d="M12 2a7 7 0 0 0-7 7v4l-2 4h18l-2-4V9a7 7 0 0 0-7-7Z"/><path fill="#32A852" d="M9 19a3 3 0 0 0 6 0Z"/><path stroke="white" strokeWidth="1.5" fill="none" d="M15 9a3 3 0 1 0 0 4v-2h-3"/></>,
  discord: <><path fill="#5865F2" d="M19.6 5.3a17 17 0 0 0-4.2-1.4l-.5 1a15 15 0 0 0-5.8 0l-.5-1a17 17 0 0 0-4.2 1.4C1.7 9.3 1 13.2 1.4 17a17 17 0 0 0 5.2 2.6l1.1-1.8-1.6-.8.4-.3a13.8 13.8 0 0 0 11 0l.4.3-1.6.8 1.1 1.8a17 17 0 0 0 5.2-2.6c.5-4.4-.8-8.2-3-11.7Z"/><ellipse cx="8.4" cy="12.2" rx="1.6" ry="1.9" fill="white"/><ellipse cx="15.6" cy="12.2" rx="1.6" ry="1.9" fill="white"/></>,

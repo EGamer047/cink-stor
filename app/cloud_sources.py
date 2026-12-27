@@ -1,4 +1,4 @@
-"""Read-only cloud sources backed by a restricted rclone configuration.
+"""Cloud connections backed by a restricted rclone configuration.
 
 Only provider-specific settings are accepted. The transient config is private,
 never passed on the command line as a credential, and removed on close.
@@ -23,8 +23,8 @@ from .security import component, validate_path
 
 PROVIDERS = {"gdrive": "drive", "onedrive": "onedrive", "mega": "mega", "s3": "s3"}
 FIELDS = {
-    "gdrive": {"token", "client_id", "client_secret", "root_folder_id"},
-    "onedrive": {"token", "client_id", "client_secret", "drive_id", "drive_type"},
+    "gdrive": {"token", "client_id", "client_secret", "root_folder_id", "resource_key"},
+    "onedrive": {"token", "client_id", "client_secret", "drive_id", "drive_type", "root_folder_id"},
     "mega": {"user", "pass"},
     "s3": {"provider", "access_key_id", "secret_access_key", "region", "endpoint", "session_token", "anonymous"},
 }
@@ -135,6 +135,15 @@ def parse_config(protocol, raw):
         raise ValueError("Invalid cloud configuration. Check the provider fields in the setup guide.") from None
 
 
+def is_writable(protocol, raw_config):
+    if protocol not in PROVIDERS:
+        return False
+    try:
+        return parse_config(protocol, raw_config).get("anonymous") != "true"
+    except ValueError:
+        return False
+
+
 class CloudSource:
     def __init__(self, connection, save_config=None, load_config=None):
         self.c = connection
@@ -211,12 +220,87 @@ class CloudSource:
         validate_path(relative, remote=False)
         return "cink:" + "/".join(filter(None, (self.base, relative.strip("/"))))
 
-    def list(self, path):
-        cmd, env = self.command("lsjson", "--max-depth", "1", "--", self.path(path))
+    def require_write(self):
+        values = parse_config(self.c["protocol"], self.current_password)
+        if values.get("anonymous") == "true":
+            raise ValueError("Anonymous cloud connections cannot write.")
+
+    def mutate(self, *args):
+        """Run a bounded command without exposing its configuration or diagnostics."""
+        self.require_write()
+        cmd, env = self.command(*args)
+        with self.session():
+            # Server-side copies may run for minutes without writing stdout.
+            for _ in process_blocks(cmd, env, idle_timeout=3600):
+                pass
+
+    def upload(self, path, stream, size):
+        """Stream only to a unique staging name supplied by the sync engine."""
+        self.require_write()
+        cmd, env = self.command("rcat", "--size", str(size), "--", self.path(path))
+        with self.session(), subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+            errors = []
+            finished = threading.Event()
+
+            def feed():
+                try:
+                    while block := stream.read(65536):
+                        proc.stdin.write(block)
+                    proc.stdin.close()
+                except BaseException as exc:
+                    errors.append(exc)
+                    proc.kill()
+                finally:
+                    finished.set()
+
+            feeder = threading.Thread(target=feed, daemon=True)
+            feeder.start()
+            try:
+                while not finished.wait(.25):
+                    cancel = getattr(stream, "cancel", None)
+                    if cancel is not None and cancel.is_set():
+                        raise InterruptedError("Transfer cancelled")
+                    if proc.poll() is not None:
+                        break
+                if errors:
+                    raise errors[0]
+                if proc.wait(timeout=180) != 0:
+                    raise ValueError("Cloud upload failed. Check write permissions.")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+                feeder.join(timeout=2)
+
+    def content_hash(self, path):
+        from hashlib import sha256
+        digest = sha256()
+        class Sink:
+            def write(self, block):
+                digest.update(block)
+        self.download_from(path, Sink())
+        return digest.digest()
+
+    def move_new(self, source, destination):
+        """Copy and verify before removing the original. Never request an overwrite."""
+        self.require_write()
+        parent, _, name = destination.rpartition("/")
+        if any(row[0] == name for row in self.list(parent)):
+            raise ValueError("Cloud destination already exists.")
+        original = self.content_hash(source)
+        self.mutate("copyto", "--immutable", "--", self.path(source), self.path(destination))
+        if self.content_hash(destination) != original or self.content_hash(source) != original:
+            raise ValueError("Cloud copy changed during publication. Both copies were retained.")
+        self.mutate("deletefile", "--", self.path(source))
+
+    def list(self, path, timeout=None):
+        limits = ("--timeout", f"{timeout}s", "--contimeout", f"{min(timeout, 10)}s") if timeout else ()
+        cmd, env = self.command("lsjson", "--max-depth", "1", *limits, "--", self.path(path))
         try:
             with self.session():
                 data = bytearray()
-                for block in process_blocks(cmd, env):
+                for block in process_blocks(cmd, env, idle_timeout=timeout or 120):
                     data.extend(block)
                     if len(data) > 16 * 1024 * 1024:
                         raise ValueError("Cloud folder listing exceeds the 16 MiB limit. Select a smaller folder.")

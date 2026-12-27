@@ -158,6 +158,7 @@ class NoticeSettings(BaseModel):
     token: str = Field(default="", max_length=4096)
     target: str = Field(default="", max_length=512)
     url: str = Field(default="", max_length=2048)
+    access_key: str = Field(default="", max_length=128)
     smtp_host: str = Field(default="", max_length=253)
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_username: str = Field(default="", max_length=254)

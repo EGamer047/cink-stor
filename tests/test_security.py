@@ -81,7 +81,7 @@ class Security(unittest.TestCase):
             self.assertEqual(set(capabilities), {"local", "sftp", "ftp", "ftps", "webdav", "smb",
                                                  "gdrive", "onedrive", "mega", "s3"})
             self.assertEqual({p for p, features in capabilities.items() if features["destination"]},
-                             {"local", "sftp", "webdav", "smb"})
+                             {"local", "sftp", "webdav", "smb", "gdrive", "onedrive", "mega", "s3"})
 
     def test_files_and_browser(self):
         with foundation.server() as request:

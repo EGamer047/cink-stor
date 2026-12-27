@@ -5,6 +5,7 @@ import {FeatureIcon} from "../FeatureIcon";
 import "./guide.css";
 import {DirectoryPicker} from "./DirectoryPicker";
 import { DirectoryModal, FolderIcon, type Directory, type Mount, type Connection } from "../files/Directories";
+import {canWriteSource,isCloudSource} from "../files/sourceCapabilities";
 import {ConflictPolicyControl, conflictPolicyLabels, normalizeConflictPolicy} from "./ConflictPolicyControl";
 import {useWorkspaceSession} from "../sessionContext";
 
@@ -54,7 +55,7 @@ export function SyncGuide({onClose,onContinue,onDirect,onSaved,preview=false}:{o
  const [options,setOptions]=useState<Array<{value:string;label:string;endpoint:string;path:string;writable:boolean}>>([]);
  useEffect(()=>{if(preview)return;let live=true;void Promise.all([apiRequest<Directory[]>("directories"),apiRequest<Mount[]>("mounts"),apiRequest<Connection[]>("connections")])
   .then(([dirs,mounts,sources])=>{if(!live)return;setMounts(mounts);setSources(sources);
-   const writable=(id:string|null)=>!id||sources.some(s=>s.id===id&&["sftp","smb","webdav"].includes(s.protocol));
+   const writable=(id:string|null)=>!id||canWriteSource(sources.find(s=>s.id===id));
    setOptions([...dirs.filter(d=>d.mount?mounts.some(m=>m.id===d.mount&&m.available):sources.some(s=>s.id===d.connection_id))
     .map(d=>({value:"dir:"+d.id,label:d.name,endpoint:d.mount?"local:"+d.mount:"remote:"+d.connection_id,path:d.path,writable:writable(d.connection_id)})),
     ...mounts.filter(m=>m.available).map(m=>({value:"local:"+m.id,label:"Local · "+m.id,endpoint:"local:"+m.id,path:"/",writable:true}))]);
@@ -69,6 +70,8 @@ export function SyncGuide({onClose,onContinue,onDirect,onSaved,preview=false}:{o
    const ap=clean(a.path),bp=clean(b.path);
    if(a.endpoint===b.endpoint&&(!ap||!bp||ap===bp||ap.startsWith(bp+"/")||bp.startsWith(ap+"/"))){setError("Choose separate directories that do not contain each other.");setStep(1);return false}
    if(!b.writable||(mode==="two_way"&&!a.writable)){setError("This mode requires writable directories.");setStep(1);return false}
+   const cloud=(o:typeof a)=>isCloudSource(sources.find(s=>"remote:"+s.id===o.endpoint));
+   if(!verifyTransfers&&(cloud(b)||(mode==="two_way"&&cloud(a)))){setError("Cloud transfers require checksum verification.");setStep(2);return false}
    if(mode==="mirror"&&b.endpoint.startsWith("remote:")){setError("Mirror requires a local destination.");setStep(1);return false}
   }
   return true;

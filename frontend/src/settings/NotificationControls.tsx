@@ -41,27 +41,30 @@ const integrations={
  ntfy:{name:"ntfy",guide:"https://docs.ntfy.sh/publish/",help:"Enter a topic and optionally your self-hosted server and access token."},
  pushover:{name:"Pushover",guide:"https://pushover.net/api",help:"Enter your user or group key and application token."},
  email:{name:"Email (SMTP)",guide:"https://docs.python.org/3/library/smtplib.html",help:"Enter an authenticated SMTP server. TLS is required."},
+ webhook:{name:"Signed webhook",guide:"https://docs.python.org/3/library/hmac.html",help:"Send signed JSON to a public HTTPS endpoint. Verify the timestamp and X-Cink-Signature with your signing secret."},
+ sns:{name:"Amazon SNS",guide:"https://docs.aws.amazon.com/sns/latest/dg/sns-publishing.html",help:"Enter a topic ARN and AWS credentials with permission to publish to it."},
 } as const;
 type Provider=keyof typeof integrations;
 export function Integration({provider,config,onSaved}:{provider:Provider;config:Config;onSaved:()=>void}) {
  const info=integrations[provider];
- const privateTarget=provider==="ntfy"||provider==="pushover";
+ const privateTarget=provider==="ntfy"||provider==="pushover"||provider==="sns";
  const [enabled,setEnabled]=useState(!!config.enabled),[target,setTarget]=useState(privateTarget?"":config.target||""),
   [url,setUrl]=useState(config.url||""),[token,setToken]=useState(""),[message,setMessage]=useState("");
  const [host,setHost]=useState(config.smtp_host||""),[port,setPort]=useState(config.smtp_port||587),
   [username,setUsername]=useState(config.smtp_username||""),[from,setFrom]=useState(config.smtp_from||"");
+ const [accessKey,setAccessKey]=useState("");
  useEffect(()=>{setEnabled(!!config.enabled);setTarget(privateTarget?"":config.target||"");setUrl(config.url||"");setToken("");
-  setHost(config.smtp_host||"");setPort(config.smtp_port||587);setUsername(config.smtp_username||"");setFrom(config.smtp_from||"")},[config,privateTarget]);
+  setHost(config.smtp_host||"");setPort(config.smtp_port||587);setUsername(config.smtp_username||"");setFrom(config.smtp_from||"");setAccessKey("")},[config,privateTarget]);
  async function act(test:boolean) {
   try{await waitForOperation(()=>apiRequest("settings/notifications/"+provider+(test?"/test":""),test?"POST":"PUT",
-   test?{}:{enabled,target,url,token,smtp_host:host,smtp_port:port,smtp_username:username,smtp_from:from}));
+   test?{}:{enabled,target,url,token,access_key:accessKey,smtp_host:host,smtp_port:port,smtp_username:username,smtp_from:from}));
    setMessage("");notify(test?"Test notification sent.":"Integration saved.");if(!test)onSaved()
   }catch(e){setMessage((e as Error).message)}
  }
- const targetLabel=provider==="telegram"?"Chat ID":provider==="ntfy"?"Topic":provider==="pushover"?"User or group key":"Recipient email";
- const hasTarget=["telegram","ntfy","pushover","email"].includes(provider);
+ const targetLabel=provider==="telegram"?"Chat ID":provider==="ntfy"?"Topic":provider==="pushover"?"User or group key":provider==="sns"?"SNS topic ARN":"Recipient email";
+ const hasTarget=["telegram","ntfy","pushover","email","sns"].includes(provider);
  const secretLabel=["discord","slack","teams"].includes(provider)?"Webhook URL":provider==="email"?"SMTP password":
-  provider==="ntfy"?"Access token (optional)":"Token";
+  provider==="ntfy"?"Access token (optional)":provider==="webhook"?"Signing secret":provider==="sns"?"AWS secret access key":"Token";
  return <Box as="form" className="box notice-form" onSubmit={e=>{e.preventDefault();void act(false)}}><Stack gap="3">
  <Flex className="notification-provider-heading" justify="space-between" align="center" gap="3" wrap="wrap">
   <Flex align="center" gap="3" minWidth="0"><NotificationProviderIcon provider={provider}/><Heading size="md">{info.name}</Heading></Flex>
@@ -73,6 +76,8 @@ export function Integration({provider,config,onSaved}:{provider:Provider;config:
   ?<PasswordField label={targetLabel+(config.configured?" · leave blank to keep":"")} value={target} set={setTarget} required={false} autoComplete="new-password"/>
   :<label>{targetLabel}<Input value={target} onChange={e=>setTarget(e.target.value)}/></label>)}
  {(provider==="gotify"||provider==="ntfy")&&<label>Server URL{provider==="ntfy"?" (optional)":""}<Input type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder={provider==="ntfy"?"https://ntfy.sh":"https://gotify.example.com"}/></label>}
+ {provider==="webhook"&&<label>HTTPS endpoint<Input type="url" value={url} onChange={e=>setUrl(e.target.value)}/></label>}
+ {provider==="sns"&&<PasswordField label={config.configured?"AWS access key ID · leave blank to keep":"AWS access key ID"} value={accessKey} set={setAccessKey} required={false} autoComplete="new-password"/>}
  {provider==="email"&&<>
  <label>SMTP host<Input value={host} onChange={e=>setHost(e.target.value)}/></label>
  <label>SMTP port<Input type="number" min={1} max={65535} value={port} onChange={e=>setPort(Number(e.target.value))}/></label>

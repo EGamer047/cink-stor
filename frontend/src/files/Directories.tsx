@@ -11,7 +11,7 @@ import { directoryPath, directoryPayload } from "./directoryUtils";
 import "./directoryReact.css";
 
 export type Mount={id:string;path:string;available:boolean;can_manage_access?:boolean};
-export type Connection={id:string;name:string;protocol:string};
+export type Connection={id:string;name:string;protocol:string;writable?:boolean};
 export type Directory={id:string;name:string;mount:string|null;connection_id:string|null;path:string;can_manage_access?:boolean};
 type Folder={name:string;is_directory:boolean};
 function useDirectoryData(){

@@ -58,7 +58,7 @@ from . import ui_rollout
 from . import operations_insights
 from . import automation
 from . import notice_delivery, notification_providers
-from . import cloud_sources
+from . import cloud_sources, cloud_monitor, cloud_links
 from . import shortcuts
 from . import access_feature, job_access, resource_access
 from .auth_routes import COOKIE, owner_state, router as auth_router, Reauthenticate, throttle, clear_attempts, check_code
@@ -67,6 +67,7 @@ FILESYSTEM = threading.Lock()
 SYNC_QUEUE = job_queue.JobQueue(FILESYSTEM)
 WATCHER = folder_monitor.Debouncer()
 EVENT_MONITOR = folder_monitor.EventMonitor()
+CLOUD_MONITOR = cloud_monitor.CloudMonitor()
 WATCH_ERRORS = set()
 from .database import connect, initialize
 from .schemas import Action, Connection, ConnectionUpdate, Directory, Job, GeneralSettings, ProfileSettings, NoticeSettings, NoticeTypes, SSHHost, SSHApproval, FailedFileRetry
@@ -636,8 +637,11 @@ async def lifespan(app):
     sched.start(paused=True)
     try:
         WATCHER.retain(set())
+        CLOUD_MONITOR.retain(set())
         WATCH_ERRORS.clear()
         sched.add_job(check_local_folders, "interval", seconds=15, id="local-folder-monitor",
+                      max_instances=1, coalesce=True, next_run_time=datetime.now(timezone.utc))
+        sched.add_job(check_cloud_folders, "interval", seconds=15, id="cloud-folder-monitor",
                       max_instances=1, coalesce=True, next_run_time=datetime.now(timezone.utc))
         sched.add_job(clean_expired_trash, "interval", hours=1, id="trash-retention-cleanup",
                       max_instances=1, coalesce=True)
@@ -1718,6 +1722,54 @@ def check_local_folders():
                 event("error", f'Could not monitor the source folder for “{job["name"]}”. Check its path and permissions.')
 
 
+def run_cloud_watch_job(key, state):
+    success = False
+    try:
+        success = run_job(key[0]).get("status") == "success"
+    finally:
+        CLOUD_MONITOR.finish(key, state, success)
+
+
+def check_cloud_folders():
+    """Poll at most one cloud job per tick without blocking local monitoring."""
+    with db() as c:
+        rows = c.execute("""SELECT j.*, c.protocol AS source_protocol FROM jobs j
+            JOIN connections c ON c.id=j.source_connection
+            WHERE j.watch_enabled=1 AND j.source_type='connection'""").fetchall()
+    jobs = {(j["id"], j["source_connection"], j["source_path"], j["include_patterns"],
+             j["exclude_patterns"], j["watch_delay"]): j for j in rows
+            if j["source_protocol"] in cloud_sources.PROVIDERS}
+    CLOUD_MONITOR.retain(jobs)
+    key = CLOUD_MONITOR.due(jobs, time.monotonic())
+    if key is None:
+        return
+    job = jobs[key]
+    remote = None
+    try:
+        remote = Remote(connrow(job["source_connection"]))
+        remote.open()
+        signature = cloud_monitor.fingerprint(remote.cloud, job["source_path"], job)
+        ready, recovered = CLOUD_MONITOR.observe(key, signature, job["watch_delay"], time.monotonic())
+        if recovered:
+            event("info", f'Cloud monitoring resumed for “{job["name"]}”.')
+        if ready:
+            with GUARD:
+                busy = job["id"] in LOCKS or UPDATING or SHUTTING_DOWN
+            if not busy:
+                state = CLOUD_MONITOR.begin(key)
+                try:
+                    threading.Thread(target=run_cloud_watch_job, args=(key, state), daemon=True).start()
+                except Exception:
+                    CLOUD_MONITOR.finish(key, state, False)
+                    raise
+    except Exception:
+        if CLOUD_MONITOR.failed(key, time.monotonic()):
+            event("error", f'Could not monitor cloud source for “{job["name"]}”. Check access and scan limits.')
+    finally:
+        if remote:
+            remote.close()
+
+
 def clean_expired_trash():
     if not FILESYSTEM.acquire(blocking=False):
         return
@@ -1820,14 +1872,24 @@ def approve_ssh(x: SSHApproval):
 def connections():
     with db() as c:
         user = job_access.current_user.get()
-        rows = c.execute("SELECT id,name,protocol,host,port,username,path,verify_tls FROM connections")
+        rows = c.execute("SELECT id,name,protocol,host,port,username,path,verify_tls,password FROM connections")
         result = []
         for row in rows:
+            writable = row["protocol"] in remote_write.SUPPORTED
+            if row["protocol"] in cloud_sources.PROVIDERS:
+                writable = cloud_sources.is_writable(row["protocol"], CIPHER.decrypt(row["password"].encode()).decode())
             if user and user["role"] == "general":
-                result.append({k: row[k] for k in ("id", "name", "protocol")} | {"can_manage_access": False})
+                result.append({k: row[k] for k in ("id", "name", "protocol")} | {"can_manage_access": False, "writable": writable})
             elif job_access.permits(resource_access.policy(c, "source", row["id"]), user):
-                result.append(dict(row) | {"can_manage_access": resource_access.manage(c, "source", row["id"], user)})
+                result.append({k: row[k] for k in row.keys() if k != "password"} | {"writable": writable, "can_manage_access": resource_access.manage(c, "source", row["id"], user)})
         return result
+
+@app.post('/api/cloud/resolve-share')
+def resolve_cloud_share(data: dict):
+    try:
+        return cloud_links.resolve(data.get("protocol"), data.get("link", ""), data.get("config", ""))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 def load_cloud_config(cid, protocol):
     with db() as c:
@@ -1835,6 +1897,13 @@ def load_cloud_config(cid, protocol):
     if not row or row["protocol"] != protocol:
         raise ValueError("Cloud connection changed or was removed.")
     return CIPHER.decrypt(row["password"].encode()).decode()
+
+def connection_writable(row):
+    if not row:
+        return False
+    if row["protocol"] in cloud_sources.PROVIDERS:
+        return cloud_sources.is_writable(row["protocol"], CIPHER.decrypt(row["password"].encode()).decode())
+    return row["protocol"] in remote_write.SUPPORTED
 
 
 def save_cloud_config(connection, raw):
@@ -2269,11 +2338,16 @@ def validate_job(job):
             raise HTTPException(400, "Two-way sync does not support mirror, Trash cleanup or folder monitoring.")
         if job.source_type == "connection":
             with db() as c:
-                source = c.execute("SELECT protocol FROM connections WHERE id=?", (job.source_connection,)).fetchone()
-            if not source or source["protocol"] not in remote_write.SUPPORTED:
-                raise HTTPException(400, "Two-way sync requires a local, SFTP, SMB or WebDAV source.")
+                source = c.execute("SELECT * FROM connections WHERE id=?", (job.source_connection,)).fetchone()
+            if not connection_writable(source):
+                raise HTTPException(400, "Two-way sync requires a writable source.")
+            if source["protocol"] in cloud_sources.PROVIDERS and not job.verify_transfers:
+                raise HTTPException(400, "Cloud transfers require checksum verification.")
     if job.watch_enabled and job.source_type != "local":
-        raise HTTPException(400, "Folder monitoring requires a local source")
+        with db() as c:
+            source = c.execute("SELECT protocol FROM connections WHERE id=?", (job.source_connection,)).fetchone()
+        if not source or source["protocol"] not in cloud_sources.PROVIDERS:
+            raise HTTPException(400, "Folder monitoring requires a local or supported cloud source")
     if job.source_type == "connection":
         with db() as c:
             source_protocol = c.execute("SELECT protocol FROM connections WHERE id=?", (job.source_connection,)).fetchone()
@@ -2286,10 +2360,12 @@ def validate_job(job):
         with db() as c:
             target = c.execute("SELECT * FROM connections WHERE id=?", (job.dest_connection,)).fetchone()
             origin = c.execute("SELECT * FROM connections WHERE id=?", (job.source_connection,)).fetchone() if job.source_connection else None
-        if not target or target["protocol"] not in remote_write.SUPPORTED:
-            raise HTTPException(400, "Choose an SFTP, SMB or WebDAV destination.")
+        if not connection_writable(target):
+            raise HTTPException(400, "Choose a writable destination.")
+        if target["protocol"] in cloud_sources.PROVIDERS and not job.verify_transfers:
+            raise HTTPException(400, "Cloud transfers require checksum verification.")
         validate_path(job.dest_path, remote=True, allow_colon=target["protocol"] == "webdav")
-        if origin and (origin["host"].lower(), origin["port"]) == (target["host"].lower(), target["port"]):
+        if origin and (origin["id"] == target["id"] or (origin["protocol"] not in cloud_sources.PROVIDERS and target["protocol"] not in cloud_sources.PROVIDERS and (origin["host"].lower(), origin["port"]) == (target["host"].lower(), target["port"]))):
             src = PurePosixPath(posixpath.normpath(posixpath.join(origin["path"], job.source_path.strip("/"))))
             dst = PurePosixPath(posixpath.normpath(posixpath.join(target["path"], job.dest_path.strip("/"))))
             if src.is_relative_to(dst) or dst.is_relative_to(src):
@@ -2717,6 +2793,8 @@ def notice_settings(provider: str, data: NoticeSettings):
         config = data.model_dump()
         if not config['token']:
             config['token'] = configs.get(provider, {}).get('token', '')
+        if provider == 'sns' and not config['access_key']:
+            config['access_key'] = configs.get(provider, {}).get('access_key', '')
         if provider in notification_providers.PRIVATE_TARGETS and not config['target']:
             config['target'] = configs.get(provider, {}).get('target', '')
         try:
