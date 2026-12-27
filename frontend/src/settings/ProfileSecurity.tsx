@@ -9,7 +9,7 @@ type Session={username?:string;mfa_enabled?:boolean};
 function Password({label,value,set,autoComplete="current-password"}:{label:string;value:string;set:(v:string)=>void;autoComplete?:string}) {
  return <PasswordField label={label} value={value} set={set} autoComplete={autoComplete}/>;
 }
-export function ProfileSecurity({session,onSaved}:{session:Session;onSaved:()=>void}) {
+export function ProfileSecurity({session,onSaved,identity,canEditIdentity=true}:{session:Session;onSaved:()=>void;identity?:React.ReactNode;canEditIdentity?:boolean}) {
  const [name,setName]=useState(session.username||""),[newName,setNewName]=useState(session.username||""),[password,setPassword]=useState(""),[mode,setMode]=useState(""),[current,setCurrent]=useState(""),[next,setNext]=useState(""),[confirm,setConfirm]=useState(""),[code,setCode]=useState(""),[message,setMessage]=useState(""),[setup,setSetup]=useState<{qr?:string;secret?:string;recovery_codes?:string[]}>({});
  const [codesSaved,setCodesSaved]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null);
@@ -32,9 +32,13 @@ export function ProfileSecurity({session,onSaved}:{session:Session;onSaved:()=>v
   }catch(e){setMessage((e as Error).message)}
  }
  return <Stack gap="4" className="profile-security">
+ <Box className="box profile-identity-card">
+ {identity}
  <form onSubmit={async e=>{e.preventDefault();try{await apiRequest("auth/username","POST",{username:name,password});setPassword("");setMessage("");notify("Username saved.");window.dispatchEvent(new Event("cink-profile-change"));onSaved()}catch(err){setMessage((err as Error).message)}}}>
+ <fieldset disabled={!canEditIdentity}>
  <Stack gap="3"><label>Username<Input value={name} onChange={e=>setName(e.target.value)} required minLength={3} maxLength={64}/></label>
- <Password label="Confirm password" value={password} set={setPassword}/><Button className="primary" type="submit" alignSelf="start">Save username</Button></Stack></form>
+ <Password label="Confirm password" value={password} set={setPassword}/><Button className="primary" type="submit" alignSelf="start">Save username</Button></Stack></fieldset></form>
+ </Box>
  <Box className="box account-security"><Stack gap="3"><h3>Account security</h3>
  <Flex gap="2" wrap="wrap"><Button variant="outline" onClick={()=>{setNewName(session.username||"");setMode("password")}}><ActionIcon path="M12 3l8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM9 12l2 2 4-5"/>Change password</Button><Button variant="outline" onClick={()=>window.dispatchEvent(new Event("cink-signout"))}><ActionIcon path="M10 4H4v16h6m5-12 4 4-4 4m-7-4h11"/>Sign out</Button></Flex>
  <hr/><Text fontWeight="bold">Authenticator MFA · {session.mfa_enabled?"Enabled":"Disabled"}</Text>

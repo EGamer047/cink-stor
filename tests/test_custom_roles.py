@@ -81,6 +81,7 @@ class CustomRoleTests(unittest.TestCase):
             root = Path(tmp)
             media = root / "media"
             (media / "private").mkdir(parents=True)
+            (media / "visible").mkdir()
             with patch.dict(os.environ, {"APP_DATA_DIR": str(root / "data"), "SYNC_MOUNTS": str(media),
                 "CREDENTIAL_KEY": Fernet.generate_key().decode(), "CINK_BACKUP_DIR": str(root / "backups")
             }), server() as admin, requests.Session() as client:
@@ -101,11 +102,37 @@ class CustomRoleTests(unittest.TestCase):
                 source = admin("POST", "/api/connections", json=source_data).json()["id"]
                 admin("PUT", "/api/settings/resource-access", json={"enabled": True, "strict": True}).raise_for_status()
                 for route in (f"/api/directories/{directory}/access", f"/api/connections/{source}/access"):
-                    admin("PUT", route, json={"everyone": False, "roles": ["admin"]}).raise_for_status()
+                    admin("PUT", route, json={"everyone": False, "roles": []}).raise_for_status()
+                visible_dir = admin("POST", "/api/directories", json={"name": "Visible", "mount": "media",
+                                   "path": "visible"}).json()["id"]
+                admin("PUT", f"/api/directories/{visible_dir}/access", json={
+                    "everyone": False, "roles": [role]}).raise_for_status()
+                second_admin = admin("POST", "/api/users", json={"username": "secondadmin",
+                    "role": "admin", "password": "initial-password-123"})
+                second_admin.raise_for_status()
+                with requests.Session() as other:
+                    other.trust_env = False
+                    other.headers["X-Cink-Request"] = "1"
+                    other.post(base + "/api/auth/login", json={"username": "secondadmin",
+                        "password": "initial-password-123"}).raise_for_status()
+                    other.post(base + "/api/auth/password", json={"username": "secondadmin",
+                        "current_password": "initial-password-123", "password": "changed-password-123"}).raise_for_status()
+                    policies = other.get(base + "/api/security/resource-policies")
+                    policies.raise_for_status()
+                    hidden = {(p["kind"], p["id"]) for p in policies.json()["policies"]}
+                    self.assertNotIn(("directory", directory), hidden)
+                    self.assertNotIn(("directory", visible_dir), hidden)
+                    self.assertNotIn(("source", source), hidden)
                 client.post(base + "/api/auth/login", json={"username": "editor",
                             "password": "initial-password-123"}).raise_for_status()
                 client.post(base + "/api/auth/password", json={"username": "editor",
                             "current_password": "initial-password-123", "password": "changed-password-123"}).raise_for_status()
+                policies = client.get(base + "/api/security/resource-policies")
+                policies.raise_for_status()
+                visible = {(p["kind"], p["id"]) for p in policies.json()["policies"]}
+                self.assertIn(("directory", visible_dir), visible)
+                self.assertNotIn(("directory", directory), visible)
+                self.assertNotIn(("source", source), visible)
                 self.assertEqual(client.get(base + f"/api/file-manager/list?kind=remote&id={source}").status_code, 404)
                 self.assertEqual(client.post(base + f"/api/connections/{source}/test").status_code, 404)
                 self.assertEqual(client.delete(base + f"/api/connections/{source}").status_code, 404)

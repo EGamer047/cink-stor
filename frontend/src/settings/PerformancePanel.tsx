@@ -72,7 +72,7 @@ export function PerformancePanel() {
       <Button type="button" variant="outline" className="performance-refresh" disabled={loading}
         aria-label="Refresh metrics" title="Refresh metrics" aria-busy={loading} onClick={() => void refresh()}>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M20 7v5h-5M4 17v-5h5M5.5 9a8 8 0 0 1 13-3L20 8M4 16l1.5 2a8 8 0 0 0 13-3"/>
+          <path d="M3 12a9 9 0 0 1 15.3-6.4L21 8m0-5v5h-5M21 12a9 9 0 0 1-15.3 6.4L3 16m0 5v-5h5"/>
         </svg>
       </Button>
     </header>

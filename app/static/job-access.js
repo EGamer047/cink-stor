@@ -41,7 +41,7 @@
     const text=el("span","",card); el("strong",title,text); el("small",description,text); return n;
   }
   function badge(parent,role) {
-    const b=el("span","",parent,"users-badge role-"+role); icon(b,shield); el("span",roles[role]||role,b);
+    const b=el("span","",parent,"users-badge "+(["general","network","admin"].includes(role)?"role-"+role:"")); icon(b,shield); el("span",roles[role]||role,b);
   }
   function avatar(parent,account) {
     const a=el("span","",parent,"access-avatar");
@@ -93,7 +93,7 @@
         if(role==="network"&&value==="admin")continue;
         const card=el("label","",roleGroup,"access-choice");
         const n=input(card,"checkbox",policy.roles.includes(value)); roleInputs.set(value,n);
-        badge(card,value); el("span",label,card,"access-sr-only");
+        badge(card,value);
       }
       if(role==="network")el("small","Administrators always retain access to network-managed rules.",roleGroup,"access-hint");
       const userGroup=el("fieldset","",limits,"access-user-group"); el("legend","Individual users",userGroup);

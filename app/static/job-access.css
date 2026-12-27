@@ -1,5 +1,5 @@
 dialog.job-access-dialog {
-  width:min(500px,calc(100vw - 32px));max-height:calc(100dvh - 32px);
+  width:min(720px,calc(100vw - 32px));max-height:calc(100dvh - 32px);
   position:fixed;inset:0;margin:auto;overflow:hidden;padding:16px;background:var(--card);color:var(--ink);
   border:1px solid var(--edge);border-radius:12px;box-shadow:0 20px 60px #0006;
 }
@@ -25,6 +25,9 @@ dialog.job-access-dialog {
 .job-access-content legend {padding:0 4px;color:var(--soft);font-size:13px}
 .access-choice {padding:7px 10px;min-width:0}
 .access-role-group .access-choice {min-height:34px}
+.job-access-content .access-role-group {grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:8px}
+.access-role-group .access-choice {min-width:0}
+.access-role-group .users-badge {min-width:0;overflow-wrap:anywhere;white-space:normal}
 .access-user-group .access-choice {display:grid;grid-template-columns:16px 32px minmax(0,1fr);gap:10px;min-height:48px}
 .access-user-group .access-choice:has(input:disabled) {cursor:default}
 .access-choice svg,.users-badge svg {width:13px;height:13px}

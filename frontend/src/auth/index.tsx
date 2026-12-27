@@ -24,7 +24,9 @@ export function AuthGate({children}:{children:ReactNode}) {
  useEffect(()=>{
   prefetchProgress(session?.authenticated&&!session.must_change&&(!session.force_mfa||session.mfa_enabled)?session.username:undefined);
  },[session]);
- const themeReady=useUserTheme(session?.authenticated&&!session.must_change?session.username:undefined);
+ const ownTheme=!!session&&(["admin","network","general"].includes(session.role||"")||!!session.permissions?.["settings.theme"]);
+ const writeTheme=!!session&&(["admin","network","general"].includes(session.role||"")||session.permissions?.["settings.theme"]==="write");
+ const themeReady=useUserTheme(session?.authenticated&&!session.must_change?session.username:undefined,ownTheme,writeTheme);
  const [restored,setRestored]=useState(()=>{try{return sessionStorage.getItem("cink-restore-signin")==="yes"}catch{return false}});
  useEffect(()=>{
   if(session?.authenticated&&!session.must_change&&restored){

@@ -4,25 +4,28 @@ import {Modal} from "../Modal";
 import type {PermissionMap} from "../access";
 
 export type RoleDefinition={id:string;name:string;builtin:boolean;permissions:PermissionMap};
-type PermissionOption={id:string;label:string};
+type PermissionOption={id:string;label:string;readOnly?:boolean};
 type RoleResponse={roles:RoleDefinition[];permissions:PermissionOption[]};
 type Policy={kind:string;id:string;name:string;role_names?:Record<string,string>;user_names?:Record<string,string>;policy:{everyone:boolean;roles:string[];users:number[];authority?:string}};
 const kindLabels:Record<string,string>={job:"Sync job",directory:"Directory",source:"Sync source",mount:"Mounted storage"};
-const destinations:Record<string,string>={job:"/ui/sync",directory:"/ui/directories",source:"/ui/sources",mount:"/ui/directories"};
 
 export function ResourcePolicyOverview() {
  const [policies,setPolicies]=useState<Policy[]|null>(null),[error,setError]=useState("");
  const load=useCallback(async()=>{try{const d=await apiRequest<{policies:Policy[]}>("security/resource-policies");setPolicies(d.policies);setError("")}catch(e){setError((e as Error).message)}},[]);
  useEffect(()=>{void load()},[load]);
- return <section className="settings-control-card" aria-labelledby="resource-policy-heading">
-  <header className="settings-control-header"><div><h3 id="resource-policy-heading">Configured resource access</h3><p className="info-note">Resources with access rules that differ from the default.</p></div><button type="button" onClick={()=>void load()}>Refresh</button></header>
+ return <section className="settings-control-card resource-policy-overview" aria-labelledby="resource-policy-heading">
+  <header className="settings-control-header"><h3 id="resource-policy-heading">Custom configured resource access</h3><button type="button" className="resource-policy-refresh" aria-label="Refresh custom resource access" title="Refresh custom resource access" onClick={()=>void load()}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 9a8 8 0 0 1 13-3L20 8M4 16l1.5 2a8 8 0 0 0 13-3"/></svg></button></header>
   {error&&<p role="alert">{error}</p>}
   {!policies&&!error&&<p role="status">Loading access rules…</p>}
   {policies?.length===0&&<p className="info-note">No non-default access rules are configured.</p>}
-  {!!policies?.length&&<div className="settings-table-wrap"><table><thead><tr><th scope="col">Resource</th><th scope="col">Type</th><th scope="col">Allowed access</th><th scope="col">Manage</th></tr></thead><tbody>{policies.map(p=><tr key={p.kind+":"+p.id}>
+  {!!policies?.length&&<div className="settings-table-wrap"><table><thead><tr><th scope="col">Resource</th><th scope="col">Type</th><th scope="col">Allowed access</th></tr></thead><tbody>{policies.map(p=><tr key={p.kind+":"+p.id}>
    <th scope="row">{p.name}</th><td>{kindLabels[p.kind]||p.kind}</td>
-   <td>{p.policy.everyone?"Everyone":[...(p.policy.roles||[]).map(r=>"Role: "+(p.role_names?.[r]||r)),...(p.policy.users||[]).map(u=>p.user_names?.[String(u)]||"User #"+u),...(p.policy.authority?["Authority: "+p.policy.authority]:[])].join(", ")||"No explicit subjects"}</td>
-   <td>{destinations[p.kind]&&<a href={destinations[p.kind]+(p.kind==="job"?"?job=":p.kind==="mount"?"":"?select=")+(p.kind==="mount"?"":encodeURIComponent(p.id))}>Open {kindLabels[p.kind]||"resource"}</a>}</td>
+   <td><div className="resource-policy-subjects">{p.policy.everyone?<span>Everyone</span>:<>
+    {!!p.policy.roles?.length&&<div><strong>Roles</strong><span>{p.policy.roles.map(r=>p.role_names?.[r]||r).join(", ")}</span></div>}
+    {!!p.policy.users?.length&&<div><strong>Users</strong><span>{p.policy.users.map(u=>p.user_names?.[String(u)]||"User #"+u).join(", ")}</span></div>}
+    {!p.policy.roles?.length&&!p.policy.users?.length&&<span>No explicit users or roles</span>}
+    {p.policy.authority&&<div><strong>Managed by</strong><span>{p.policy.authority==="admin"?"Administrators":p.policy.authority==="network"?"Network managers":p.policy.authority}</span></div>}
+   </>}</div></td>
   </tr>)}</tbody></table></div>}
  </section>;
 }
@@ -33,7 +36,7 @@ export function RoleControls() {
  const [deleting,setDeleting]=useState<RoleDefinition|null>(null),[busy,setBusy]=useState(false);
  const load=useCallback(async()=>{try{setData(await apiRequest<RoleResponse>("security/roles"));setError("")}catch(e){setError((e as Error).message)}},[]);
  useEffect(()=>{void load()},[load]);
- function edit(r:RoleDefinition|"new"){setEditing(r);setName(r==="new"?"":r.name);setGrants(r==="new"?{"settings.profile":"write","settings.theme":"write"}:{...r.permissions});setError("");setNotice("")}
+ function edit(r:RoleDefinition|"new"){setEditing(r);setName(r==="new"?"":r.name);setGrants(r==="new"?{}:{...r.permissions});setError("");setNotice("")}
  async function save(){
   if(!editing)return;setBusy(true);setError("");
   try{await apiRequest("security/roles"+(editing==="new"?"":"/"+encodeURIComponent(editing.id)),editing==="new"?"POST":"PUT",{name:name.trim(),permissions:grants});setEditing(null);setNotice("Role saved.");await load()}
@@ -68,8 +71,8 @@ export function RoleControls() {
     <div className="role-permission-scroll">{permissionGroups.map(group=><section key={group.name} className="role-permission-group">
      <h3>{group.name}</h3><div className="role-permission-grid">{group.items.map(p=><fieldset key={p.id} className="role-permission-item">
       <legend>{p.label}</legend>
-      <div className="role-permission-options">{[["","No access"],["read","Read"],["write","Read and write"]].map(([value,label])=><label key={value} className={(grants[p.id]||"")===value?"selected":""}>
-       <input type="radio" name={"grant-"+p.id} value={value} checked={(grants[p.id]||"")===value} onChange={()=>setPermission(p.id,value)}/>{label}
+      <div className="role-permission-options">{[["","No access"],["read","Read"],...(!p.readOnly?[["write","Read and write"]]:[])].map(([value,label])=><label key={value} className={(p.readOnly&&grants[p.id]==="write"?"read":grants[p.id]||"")===value?"selected":""}>
+       <input type="radio" name={"grant-"+p.id} value={value} checked={(p.readOnly&&grants[p.id]==="write"?"read":grants[p.id]||"")===value} onChange={()=>setPermission(p.id,value)}/>{label}
       </label>)}</div>
      </fieldset>)}</div>
     </section>)}</div>

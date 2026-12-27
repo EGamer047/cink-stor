@@ -11,6 +11,17 @@ from test_foundation import server
 
 
 class ShortcutValidation(unittest.TestCase):
+    def test_retired_settings_shortcuts_are_removed_without_losing_other_bindings(self):
+        old = {**DEFAULTS, "settings_general": "s g", "settings_theme": "s t", "search": "Ctrl+K"}
+        upgraded = complete_bindings(old)
+        self.assertNotIn("settings_general", upgraded)
+        self.assertNotIn("settings_theme", upgraded)
+        self.assertEqual(upgraded["search"], "Ctrl+K")
+        self.assertEqual(validate_bindings(old), upgraded)
+        # Retired keys must not conceal unrelated unknown actions.
+        with self.assertRaises(ValueError):
+            validate_bindings({**old, "unknown": "x"})
+
     def test_expanded_defaults_and_existing_preferences(self):
         self.assertEqual(validate_bindings(DEFAULTS), DEFAULTS)
         self.assertGreater(len(EXTRA_ACTIONS), 20)

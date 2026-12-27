@@ -100,8 +100,9 @@ export function SettingsPage({section}:{section?:string} = {}) {
  {tab==="Network"&&<NetworkControls canWrite={hasPermission(currentSession,"settings.network",true)}/>}
  {tab==="Profile"&&canReadSetting(currentSession,"settings.profile")&&<div className="profile-intro"><Text className="info-note">Manage your Cink Stor account and sign-in security.</Text>
   <span className="profile-role">Role · {({admin:"Admin user",network:"Network user",general:"General user"} as Record<string,string>)[currentSession?.role||""]||"Unknown"}</span></div>}
- {tab==="Profile"&&canReadSetting(currentSession,"settings.profile")&&<fieldset disabled={currentSession?.role?.startsWith("custom:")&&!hasPermission(currentSession,"settings.profile",true)}><AvatarControls username={session.username} avatar={data.avatar||null} onSaved={()=>void reload()}/></fieldset>}
- {tab==="Profile"&&canReadSetting(currentSession,"settings.profile")&&<ProfileSecurity session={session} onSaved={()=>void reload()}/>}
+ {tab==="Profile"&&canReadSetting(currentSession,"settings.profile")&&<ProfileSecurity session={session} onSaved={()=>void reload()}
+  identity={<fieldset disabled={currentSession?.role?.startsWith("custom:")&&!hasPermission(currentSession,"settings.profile",true)}><AvatarControls username={session.username} avatar={data.avatar||null} onSaved={()=>void reload()}/></fieldset>}
+  canEditIdentity={!currentSession?.role?.startsWith("custom:")||hasPermission(currentSession,"settings.profile",true)}/>}
  {tab==="Profile"&&canReadSetting(currentSession,"settings.theme")&&<fieldset className="profile-theme-settings" disabled={currentSession?.role?.startsWith("custom:")&&!hasPermission(currentSession,"settings.theme",true)}><ThemeControls/></fieldset>}
  {tab==="Notifications"&&<fieldset disabled={!hasPermission(currentSession,"settings.notifications",true)}><NotificationControls data={data} onSaved={()=>void reload()}/></fieldset>}
  {tab==="Logs"&&<Logs/>}

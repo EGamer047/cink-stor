@@ -86,6 +86,14 @@
 .app-details-cards .app-resource-grid {margin:4px 0}
 .app-details-cards .diagnostic-actions {margin-top:5px}
 .app-details-cards .diagnostic-grid {margin-top:-14px}
+.app-details-cards .app-version-line {margin-block:0}
+.app-details-cards .app-update-description {margin-bottom:5px}
+.app-details-cards .automation-token-form > label:has(.password-wrap) {margin-bottom:-15px !important}
+.settings-panel .profile-identity-card {display:grid;gap:14px;padding:14px}
+.settings-panel .profile-identity-card .avatar-settings {border:0;padding:0;background:transparent}
+.settings-panel .profile-identity-card fieldset {min-width:0;margin:0;padding:0;border:0}
+.settings-panel .profile-identity-card form label {display:grid;gap:5px;min-width:0}
+.settings-panel .profile-identity-card form .password-wrap {margin:0}
 .general-settings-fields {min-width:0;border:0;padding:0;margin:0}
 .settings-sticky-nav {position:sticky;top:0;z-index:4;background:var(--bg);display:grid;gap:8px;padding:6px 0;border-bottom:1px solid var(--edge)}
 .settings-sticky-nav .react-settings-tabs {border:0}

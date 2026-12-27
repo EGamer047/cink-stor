@@ -54,7 +54,7 @@ export function AppDetails({data,canDetailsRead=true,canDetailsWrite=false,isAdm
  },[active,canDetailsRead]);
  async function check(){try{const result=await apiRequest<Record<string,unknown>>("settings/check-updates","POST");setMessage(result.error?String(result.error):"Installed "+String(result.installed||"Unknown")+" · Latest "+String(result.latest||"Unknown")+" — "+(result.update_available?"Update available. Update the container through your Docker manager or deployment process.":"No newer release available"))}catch(e){setMessage((e as Error).message)}}
  return <Stack gap="4" className="app-details-cards">
- {canDetailsRead&&<><Card title="Cink"><Text>Version {details.version||"…"} · Schema {details.schema_version||"…"}</Text><Text color="fg.muted">{details.records?Object.entries(details.records).map(([k,v])=>v+" "+k).join(" · "):"Loading application details…"}</Text></Card></>}
+ {canDetailsRead&&<><Card title="Cink"><Text className="app-version-line">Version {details.version||"…"} · Schema {details.schema_version||"…"}</Text><Text color="fg.muted">{details.records?Object.entries(details.records).map(([k,v])=>v+" "+k).join(" · "):"Loading application details…"}</Text></Card></>}
  {canGeneralRead&&data&&<Card title="General settings"><GeneralControls data={data} canWrite={canGeneralWrite}/></Card>}
  {canDetailsRead&&<>
  <Card title="System resources"><Box className="app-resource-grid" display="grid" gap="3">{[
@@ -65,7 +65,7 @@ export function AppDetails({data,canDetailsRead=true,canDetailsWrite=false,isAdm
  {metrics.memory_raw_bytes!=null&&<Text fontSize="sm" color="fg.muted">Container total {bytes(metrics.memory_raw_bytes)} · File cache {bytes(metrics.memory_file_cache_bytes)} · Process RSS {bytes(metrics.process_memory_bytes)}</Text>}
  <Text color="fg.muted">{metrics.platform} · {metrics.architecture} · Python {metrics.python} · Uptime {Math.floor((metrics.uptime_seconds||0)/3600)}h {Math.floor((metrics.uptime_seconds||0)/60)%60}m</Text>
  {details.disk&&<Text>Data disk {bytes(details.disk.used)} used of {bytes(details.disk.total)}</Text>}</Card>
- <Card title="Updates"><Text>Check whether a newer version is available. Update the container through your Docker manager or deployment process.</Text>
+ <Card title="Updates"><Text className="app-update-description">Check whether a newer version is available. Update the container through your Docker manager or deployment process.</Text>
  <Flex gap="2" wrap="wrap"><Button variant="outline" disabled={!canDetailsWrite} onClick={()=>void check()}>Check for updates</Button>{canChangelogRead&&<Button asChild variant="outline"><a href="#changelog">View changelog</a></Button>}</Flex>{message&&<Text role="status">{message}</Text>}</Card>
  {isAdmin&&<><DiagnosticsCard/><AutomationTokens/></>}
  </>}

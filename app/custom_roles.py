@@ -7,12 +7,13 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 BUILTINS = ("admin", "network", "general")
+READ_ONLY = {"dashboard", "settings.logs", "settings.changelog"}
 AREAS = {
     "dashboard": "Dashboard", "sync": "Sync operations", "directories": "Directories",
     "sources": "Sync sources", "files": "File manager",
-    "settings.general": "General settings", "settings.profile": "Profile settings",
+    "settings.general": "Application preferences", "settings.profile": "Profile settings",
     "settings.notifications": "Notification settings", "settings.backups": "Backup settings",
-    "settings.logs": "Logs", "settings.theme": "Theme settings",
+    "settings.logs": "Logs", "settings.theme": "Profile appearance",
     "settings.details": "App details", "settings.changelog": "Changelog",
     "settings.security": "Security overview", "settings.network": "Network settings",
 }
@@ -137,12 +138,15 @@ def install(app, get_db):
         if not user or user["role"] != "admin":
             raise HTTPException(403, "Administrator access required.")
 
-    def validate(data):
+    def validate(data, previous=None):
         name = data.name.strip()
         if not name or name.casefold() in BUILTINS:
             raise HTTPException(400, "Choose a unique role name.")
         if any(k not in AREAS or v not in ("read", "write") for k, v in data.permissions.items()):
             raise HTTPException(400, "Unknown permission.")
+        if any(k in READ_ONLY and v == "write" and (previous or {}).get(k) != "write"
+               for k, v in data.permissions.items()):
+            raise HTTPException(400, "This area supports read access only.")
         if not data.permissions:
             raise HTTPException(400, "Choose at least one permission.")
         # Security administration is reserved to built-in administrators.
@@ -157,7 +161,8 @@ def install(app, get_db):
             result.extend({"id": r["id"], "name": r["name"], "builtin": False,
                            "permissions": json.loads(r["permissions"])}
                           for r in c.execute("SELECT * FROM custom_roles ORDER BY name"))
-        return {"roles": result, "permissions": [{"id": k, "label": v} for k, v in AREAS.items()]}
+        return {"roles": result, "permissions": [{"id": k, "label": v, "readOnly": k in READ_ONLY}
+                for k, v in AREAS.items()]}
 
     @router.post("/roles")
     def create(data: RoleInput, request: Request):
@@ -176,10 +181,13 @@ def install(app, get_db):
     @router.put("/roles/{rid}")
     def update(rid: str, data: RoleInput, request: Request):
         require_admin(request)
-        name = validate(data)
         import sqlite3
         with get_db() as c:
             initialize(c)
+            existing = c.execute("SELECT permissions FROM custom_roles WHERE id=?", (rid,)).fetchone()
+            if not existing:
+                raise HTTPException(404, "Custom role not found.")
+            name = validate(data, json.loads(existing[0]))
             try:
                 cur = c.execute("UPDATE custom_roles SET name=?,permissions=? WHERE id=?",
                                 (name, json.dumps(data.permissions), rid))
@@ -213,28 +221,39 @@ def install(app, get_db):
         with get_db() as c:
             if not user or (user["role"] != "admin" and not permits(grants(c, user["role"]), "settings.security")):
                 raise HTTPException(403, "Security permission required.")
-            from . import job_access, resource_access, main
+            from . import access_feature, job_access, resource_access, main
+            if not access_feature.enabled(c):
+                return {"policies": []}
             permissions = grants(c, user["role"])
             admin = user["role"] == "admin"
             result = []
             for r in c.execute("SELECT * FROM job_access"):
                 name = c.execute("SELECT name FROM jobs WHERE id=?", (r["job_id"],)).fetchone()
-                if not admin and (not permits(permissions, "sync") or not job_access.visible(c, r["job_id"], user)):
+                if (not admin and not permits(permissions, "sync")) or not job_access.visible(c, r["job_id"], user):
                     continue
                 if name:
                     result.append({"kind": "job", "id": r["job_id"], "name": name[0],
                                    "policy": {"everyone": False, "roles": json.loads(r["roles"]),
                                               "users": json.loads(r["users"]), "authority": r["authority"]}})
             for r in c.execute("SELECT * FROM resource_access"):
+                if r["kind"] not in ("directory", "source", "mount"):
+                    continue
                 table = {"directory": "directories", "source": "connections"}.get(r["kind"])
                 row = c.execute(f"SELECT * FROM {table} WHERE id=?", (r["resource_id"],)).fetchone() if table else None
-                if not admin:
-                    area = "sources" if r["kind"] == "source" else "directories"
-                    if not permits(permissions, area) or not job_access.permits(resource_access.policy(
-                            c, r["kind"], r["resource_id"]), user):
-                        continue
-                    if r["kind"] == "directory" and row and not resource_access.directory_allowed(c, main.MOUNTS, row, user):
-                        continue
+                area = "sources" if r["kind"] == "source" else "directories"
+                if not admin and not permits(permissions, area):
+                    continue
+                if r["kind"] == "directory":
+                    accessible = row and resource_access.directory_allowed(c, main.MOUNTS, row, user)
+                elif r["kind"] == "mount":
+                    accessible = r["resource_id"] in main.MOUNTS and resource_access.allowed(
+                        c, main.MOUNTS, "local", r["resource_id"], user=user)
+                else:
+                    accessible = resource_access.allowed(c, main.MOUNTS, "remote", r["resource_id"], user=user)
+                    if r["kind"] == "source":
+                        accessible = accessible and job_access.permits(resource_access.policy(c, "source", r["resource_id"]), user)
+                if not accessible:
+                    continue
                 name = row
                 if table and not name:
                     continue

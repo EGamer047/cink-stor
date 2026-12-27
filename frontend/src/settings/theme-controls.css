@@ -33,14 +33,13 @@ html[data-cink-theme="light"] .cink-react nav a[aria-current]{
 }
 .settings-panel .profile-theme-settings {container-type:inline-size;min-width:0}
 .settings-panel .theme-controls {
- display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
+ display:grid;grid-template-columns:minmax(0,1fr);gap:12px;
  width:100%;min-width:0;container-type:inline-size;
 }
+.settings-panel .theme-controls > .platform-controls {margin-block:0}
+.settings-panel .theme-controls > .info-note {margin-bottom:0}
 .settings-panel .theme-controls > :is(h2,p,.platform-controls) {grid-column:1 / -1}
 .settings-panel .theme-controls > .box {min-width:0;width:100%}
 .settings-panel .theme-controls .palette-grid {
  grid-template-columns:repeat(auto-fit,minmax(min(94px,100%),1fr));
-}
-@container (max-width:580px) {
- .settings-panel .theme-controls {grid-template-columns:minmax(0,1fr)}
 }
