@@ -14,13 +14,19 @@
 .directory-options {position:relative;z-index:3;border:1px solid var(--edge);padding:10px;border-radius:8px;background:var(--card);box-shadow:0 8px 20px #0003}
 .directory-options-list {display:grid;gap:5px;max-height:240px;overflow:auto}
 .directory-options-list > button[aria-pressed=true] {border-color:var(--mint)}
+.directory-options-overlay {
+ position:fixed;inset:auto;margin:0;z-index:1000;box-sizing:border-box;
+ display:grid;gap:8px;overflow:auto;overscroll-behavior:contain;color:var(--ink);
+}
+.directory-options-overlay .directory-options-list {min-height:0}
+.directory-options-overlay > input {width:100%;min-width:0;flex:none}
 @media(max-width:520px){.directory-badge{font-size:10px;padding:2px 4px}.directory-picker .feature-symbol{width:28px;height:28px}}
-.directory-picker .directory-icon {flex:none;width:32px;height:32px;display:grid;place-items:center}
-.directory-picker .directory-icon svg {width:20px;height:20px}
+.directory-picker .directory-icon,.directory-options-overlay .directory-icon {flex:none;width:32px;height:32px;display:grid;place-items:center}
+.directory-picker .directory-icon svg,.directory-options-overlay .directory-icon svg {width:20px;height:20px}
 .directory-placeholder {flex:1;min-width:0}
 @media(max-width:520px){
  .directory-picker > button,.directory-options-list > button {display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:3px 8px}
- .directory-picker .directory-badge {grid-column:2;justify-self:start}
+ .directory-picker .directory-badge,.directory-options-overlay .directory-badge {grid-column:2;justify-self:start}
  .directory-picker > button > [aria-hidden=true]:last-child {grid-column:3;grid-row:1;align-self:center}
  .directory-picker > button > .directory-placeholder {grid-column:1 / 3;grid-row:1}
  .directory-option-text small {white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip}

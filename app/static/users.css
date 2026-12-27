@@ -48,3 +48,9 @@
 .react-modal[open]:has(.users-form) > form {overflow:visible;scrollbar-gutter:auto}
 .users-avatar .profile-avatar {display:block;width:44px;height:44px;object-fit:cover;border-radius:12px}
 @media(max-width:550px){.users-page > header{align-items:flex-start;flex-direction:column}.users-list article{padding:14px}.users-list dl{grid-template-columns:repeat(2,minmax(0,1fr))}.users-actions button{flex:1 1 auto}}
+
+/* Custom role permission labels */
+.users-role-info .permission-badge {white-space:normal; color:var(--ink); border:1px solid var(--edge); background:var(--card); padding:4px 8px}
+.users-role-info .permission-badge .users-icon {color:var(--mint)}
+.users-role-info .permission-level {border-left:1px solid var(--edge); padding-left:6px; color:var(--soft)}
+.users-role-info .permission-write .permission-level {color:var(--mint)}

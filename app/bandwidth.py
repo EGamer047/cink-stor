@@ -3,6 +3,7 @@ import threading
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from . import global_network
 
 
 def period_ranges(start, end):
@@ -27,7 +28,7 @@ class BandwidthLimiter:
         self.lock = threading.Lock()
         self.next_slot = 0
 
-    def current_rate(self):
+    def job_rate(self):
         if self.scheduled is None or not self.periods:
             return self.rate
         now = datetime.now(self.zone).strftime("%H:%M")
@@ -35,16 +36,20 @@ class BandwidthLimiter:
         active = any(a <= minute < b for p in self.periods for a, b in period_ranges(p["start"], p["end"]))
         return self.scheduled if active else self.rate
 
+    def current_rate(self):
+        rates = [rate for rate in (self.job_rate(), global_network.current_rate()) if rate]
+        return min(rates) if rates else 0
+
     def wait(self, size, cancel):
-        rate = self.current_rate()
-        if not rate:
-            return
-        with self.lock:
-            now = time.monotonic()
-            self.next_slot = max(now, self.next_slot) + size / (rate * 1024)
-            delay = self.next_slot - now
-        if cancel:
-            if cancel.wait(delay):
-                raise InterruptedError("Transfer cancelled")
-        else:
-            time.sleep(delay)
+        rate = self.job_rate()
+        if rate:
+            with self.lock:
+                now = time.monotonic()
+                self.next_slot = max(now, self.next_slot) + size / (rate * 1024)
+                delay = self.next_slot - now
+            if cancel:
+                if cancel.wait(delay):
+                    raise InterruptedError("Transfer cancelled")
+            else:
+                time.sleep(delay)
+        global_network.global_limiter.wait(size, cancel)

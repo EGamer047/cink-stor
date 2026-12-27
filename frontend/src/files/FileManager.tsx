@@ -1,3 +1,5 @@
+import {useWorkspaceSession} from "../sessionContext";
+import {canWriteArea} from "../access";
 import {RunSpeedGraph} from "../workspace/RunSpeedGraph";
 import { createPortal } from "react-dom";
 import { formatDate } from "../dateFormat";
@@ -54,6 +56,7 @@ const sampleItems:Item[]=[
  {name:"notes.txt",is_directory:false,size:2048,modified:1797984000}
 ];
 export function FilesPage({preview}:{preview?:FileTourPreview}={}){
+ const session=useWorkspaceSession();
  const tourSample=useTourSample();
  const [clock,setClock]=useState<FileClock>({timezone:"UTC",clock_hours:"24",clock_date:"short"});
  useEffect(()=>{if(!preview)void apiRequest<FileClock>("settings").then(setClock).catch(()=>{})},[preview]);
@@ -82,7 +85,7 @@ export function FilesPage({preview}:{preview?:FileTourPreview}={}){
  const shownMenu=showingExample?(fileSample==="file-menu"?"notes.txt":""):menu;
  const source=(name:string):Loc=>({...loc||{kind:"local",id:"media",path:""},path:join(loc?.path||"",name)});
  const report=(e:unknown)=>setError(e instanceof Error?e.message:String(e));
- const canWrite=(l:Loc|null)=>writable(l,sources);
+ const canWrite=(l:Loc|null)=>canWriteArea(session,"files")&&writable(l,sources);
  const guard=()=>{if(canWrite(loc))return true;setError("This storage is read-only.");return false};
  const toggle=(name:string)=>setSelected(s=>s.includes(name)?s.filter(n=>n!==name):[...s,name]);
  const open=(i:Item)=>{if(!loc)return;if(i.is_directory){setLoc(source(i.name));setSearch("")}else void openPreview(i)};

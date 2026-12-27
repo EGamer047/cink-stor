@@ -11,6 +11,17 @@ from test_foundation import server
 
 
 class ShortcutValidation(unittest.TestCase):
+    def test_retired_settings_shortcuts_are_removed_without_losing_other_bindings(self):
+        old = {**DEFAULTS, "settings_general": "s g", "settings_theme": "s t", "search": "Ctrl+K"}
+        upgraded = complete_bindings(old)
+        self.assertNotIn("settings_general", upgraded)
+        self.assertNotIn("settings_theme", upgraded)
+        self.assertEqual(upgraded["search"], "Ctrl+K")
+        self.assertEqual(validate_bindings(old), upgraded)
+        # Retired keys must not conceal unrelated unknown actions.
+        with self.assertRaises(ValueError):
+            validate_bindings({**old, "unknown": "x"})
+
     def test_expanded_defaults_and_existing_preferences(self):
         self.assertEqual(validate_bindings(DEFAULTS), DEFAULTS)
         self.assertGreater(len(EXTRA_ACTIONS), 20)
@@ -19,6 +30,19 @@ class ShortcutValidation(unittest.TestCase):
         self.assertEqual(upgraded["dashboard"], "v k")
         self.assertEqual(upgraded["search"], "Ctrl+K")
         self.assertEqual(upgraded["sidebar"], DEFAULTS["sidebar"])
+        self.assertEqual(validate_bindings(upgraded), upgraded)
+
+    def test_new_settings_shortcuts_preserve_existing_bindings_and_conflicts(self):
+        self.assertEqual(DEFAULTS["settings_security"], "s e")
+        self.assertEqual(DEFAULTS["settings_network"], "s w")
+        old = {key: value for key, value in DEFAULTS.items()
+               if key not in {"settings_security", "settings_network"}}
+        self.assertEqual(validate_bindings(old), DEFAULTS)
+        old["search"] = "s e"
+        upgraded = complete_bindings(old)
+        self.assertEqual(upgraded["search"], "s e")
+        self.assertEqual(upgraded["settings_security"], "")
+        self.assertEqual(upgraded["settings_network"], "s w")
         self.assertEqual(validate_bindings(upgraded), upgraded)
 
     def test_normalization(self):

@@ -1,0 +1,56 @@
+/* Settings form labels stack above their controls at every panel width. */
+.react-settings-layout .general-settings-fields > .chakra-stack > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  align-items: start;
+}
+.react-settings-layout .general-settings-fields > .chakra-stack > .info-note {
+  margin: 0;
+}
+.react-settings-layout .app-details-cards .app-version-line { margin-bottom: 0; }
+
+/* The profile card keeps the image controls in their own surface. */
+.react-settings-layout .profile-security .profile-identity-card,
+.react-settings-layout .profile-security .profile-identity-card .avatar-settings {
+  margin-block: 0;
+}
+.react-settings-layout .profile-security .profile-identity-card .avatar-settings {
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 14px;
+  background: var(--card);
+}
+.react-settings-layout .profile-security .account-security .profile-account-actions {
+  margin-block: 5px 0;
+}
+.react-settings-layout .profile-security .account-security .profile-mfa-status {
+  margin-block: 0;
+}
+.react-settings-layout .profile-theme-settings .theme-controls > .info-note {
+  margin-top: 0;
+}
+.react-settings-layout .profile-theme-settings .theme-controls > .box {
+  margin-block: 0;
+}
+
+/* The legacy settings stylesheet uses #settings-panel for card and paragraph
+   margins. Match its specificity in both individual and All Settings panels. */
+.react-settings-layout :is(#settings-panel, .settings-panel) .app-details-cards .app-version-line {
+  margin-block: 0;
+}
+.react-settings-layout :is(#settings-panel, .settings-panel) .app-details-cards .app-update-description {
+  margin-bottom: 5px;
+}
+.react-settings-layout :is(#settings-panel, .settings-panel) .profile-security :is(.profile-identity-card, .account-security),
+.react-settings-layout :is(#settings-panel, .settings-panel) .profile-theme-settings .theme-controls > .box {
+  margin-block: 0;
+}
+.react-settings-layout :is(#settings-panel, .settings-panel) .profile-security .account-security .profile-account-actions {
+  margin-block: 5px 0;
+}
+.react-settings-layout :is(#settings-panel, .settings-panel) .profile-security .account-security .profile-mfa-status,
+.react-settings-layout :is(#settings-panel, .settings-panel) .profile-theme-settings .theme-controls > .info-note,
+.react-settings-layout :is(#settings-panel, .settings-panel) .general-settings-fields > .chakra-stack > .info-note {
+  margin-block: 0;
+}

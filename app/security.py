@@ -57,6 +57,17 @@ def validate_tree(root, allow_colon=False):
 
 
 def check_provider(c):
+    from .cloud_sources import PROVIDERS, parse_config
+    if c["protocol"] in PROVIDERS:
+        if c["host"] != "cloud.invalid" or c["username"] != "rclone" or not c["verify_tls"]:
+            raise HTTPException(400, "Invalid cloud connection settings")
+        validate_path(c["path"], remote=True)
+        if c.get("password") is not None:
+            try:
+                parse_config(c["protocol"], c["password"])
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from None
+        return
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", c["host"]):
         raise HTTPException(400, "Enter a hostname or IPv4 address without a URL or port")
     validate_path(c["path"], remote=True, allow_colon=c["protocol"] == "webdav")

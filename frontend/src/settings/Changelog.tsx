@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import {Box,Button,Heading,Text,Stack} from "@chakra-ui/react";
 import {apiRequest} from "../api";
+import {Pagination} from "../Pagination";
 import "./changelog.css";
 
 type Release={version:string;date?:string|null;summary:string;changes:Record<string,string[]>};
@@ -13,15 +14,16 @@ function releaseDate(value?:string|null) {
 
 export function Changelog() {
  const [data,setData]=useState<{version:string;releases:Release[]}|null>(null),[error,setError]=useState("");
+ const [size,setSize]=useState(5),[page,setPage]=useState(0);
  const load=()=>{setError("");void apiRequest<{version:string;releases:Release[]}>("changelog").then(setData).catch(e=>setError(e.message))};
  useEffect(load,[]);
  return <Stack gap="4" className="release-notes">
-  <Text className="info-note">Release history and improvements for Cink Stor.</Text>
-  {error?<><Text role="alert">{error}</Text><Button onClick={load}>Retry</Button></>:!data?<Text>Loading release notes…</Text>:data.releases.map(r=>
+  <Text color="fg.muted">Release history and improvements for Cink.</Text>
+  {error?<><Text role="alert">{error}</Text><Button onClick={load}>Retry</Button></>:!data?<Text>Loading release notes…</Text>:data.releases.slice(page*size,(page+1)*size).map(r=>
    <Box key={r.version} borderWidth="1px" rounded="lg" className="release-card">
     <details open={r.version===data.version}>
      <summary className="release-heading">
-      <span className="release-title">Cink Stor {r.version}</span>
+      <span className="release-title">Cink {r.version}</span>
       {r.version===data.version&&<span className="release-current">Current version</span>}
       {r.date&&<time dateTime={r.date}>{releaseDate(r.date)}</time>}
      </summary>
@@ -35,5 +37,6 @@ export function Changelog() {
      </div>
     </details>
    </Box>)}
+  {data&&data.releases.length>0&&<Pagination size={size} page={page} total={data.releases.length} sizes={[5,10,20]} onSize={n=>{setSize(n);setPage(0)}} onPage={setPage}/>}
  </Stack>;
 }

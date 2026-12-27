@@ -45,6 +45,7 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from .config import load_config, credential_key
 from . import storage
+from .path_index import PathIndex
 from . import mirror_guard
 from . import dashboard, metrics, log_retention, avatars
 from . import backups, backup_crypto
@@ -56,20 +57,23 @@ from . import security_audit
 from . import ui_rollout
 from . import operations_insights
 from . import automation
-from . import notice_delivery
+from . import notice_delivery, notification_providers
+from . import cloud_sources, cloud_monitor, cloud_links
 from . import shortcuts
-from . import access_feature, job_access, resource_access
+from . import access_feature, job_access, resource_access, custom_roles, global_network, network_settings_routes
 from .auth_routes import COOKIE, owner_state, router as auth_router, Reauthenticate, throttle, clear_attempts, check_code
 
 FILESYSTEM = threading.Lock()
 SYNC_QUEUE = job_queue.JobQueue(FILESYSTEM)
 WATCHER = folder_monitor.Debouncer()
 EVENT_MONITOR = folder_monitor.EventMonitor()
+CLOUD_MONITOR = cloud_monitor.CloudMonitor()
 WATCH_ERRORS = set()
 from .database import connect, initialize
 from .schemas import Action, Connection, ConnectionUpdate, Directory, Job, GeneralSettings, ProfileSettings, NoticeSettings, NoticeTypes, SSHHost, SSHApproval, FailedFileRetry
 
-DEFAULT_PORTS = {"sftp": 2222, "ftp": 21, "ftps": 21, "webdav": 443, "smb": 445}
+DEFAULT_PORTS = {"sftp": 2222, "ftp": 21, "ftps": 21, "webdav": 443, "smb": 445,
+                 **dict.fromkeys(cloud_sources.PROVIDERS, 443)}
 
 DB: Path
 CIPHER: Fernet
@@ -451,7 +455,13 @@ def remote_identity(remote, path):
         return sftp_identity(remote, path)
     protocol = remote.c["protocol"]
     size = modified = None
-    if protocol == "smb":
+    if protocol in cloud_sources.PROVIDERS:
+        parent, name = posixpath.split(path)
+        entry = next((e for e in remote.list(parent) if e[0] == name and not e[1]), None)
+        if not entry:
+            return None
+        size, modified = entry[2:]
+    elif protocol == "smb":
         import smbclient
         info = smbclient.stat(remote.smb_path(path), **remote.smb_options())
         size, modified = info.st_size, info.st_mtime
@@ -616,6 +626,7 @@ async def lifespan(app):
         SHUTTING_DOWN = False
     DB, MOUNTS, CIPHER = load_config()
     initialize(DB, CIPHER)
+    global_network.restore(preference)
     with db() as c:
         log_retention.prune(c)
     if not preference("backup_notice_types_initialized", False):
@@ -627,8 +638,11 @@ async def lifespan(app):
     sched.start(paused=True)
     try:
         WATCHER.retain(set())
+        CLOUD_MONITOR.retain(set())
         WATCH_ERRORS.clear()
         sched.add_job(check_local_folders, "interval", seconds=15, id="local-folder-monitor",
+                      max_instances=1, coalesce=True, next_run_time=datetime.now(timezone.utc))
+        sched.add_job(check_cloud_folders, "interval", seconds=15, id="cloud-folder-monitor",
                       max_instances=1, coalesce=True, next_run_time=datetime.now(timezone.utc))
         sched.add_job(clean_expired_trash, "interval", hours=1, id="trash-retention-cleanup",
                       max_instances=1, coalesce=True)
@@ -648,7 +662,7 @@ async def lifespan(app):
         EVENT_MONITOR.retain(set())
 
 
-app = FastAPI(title="Cink Stor", version="1.0.7.9", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="Cink Stor", version="1.0.8.0", lifespan=lifespan, docs_url=None, redoc_url=None)
 
 
 @app.middleware("http")
@@ -691,6 +705,7 @@ app.include_router(auth_router(db, lambda: CIPHER, lambda: app.version))
 from . import user_routes, onboarding
 app.include_router(user_routes.router(db))
 app.include_router(onboarding.router(db))
+custom_roles.install(app, db)
 
 
 @app.exception_handler(RequestValidationError)
@@ -712,6 +727,9 @@ def event(level,message):
     with db() as c:
         c.execute('insert into app_events(ts,level,message) values(?,?,?)',(time.time(),level,message))
         c.execute('delete from app_events where id not in (select id from app_events order by id desc limit 2000)')
+
+
+network_settings_routes.install(app, preference, save_preference, event)
 
 def prune_history():
     with db() as c:
@@ -766,7 +784,22 @@ async def protect_browser(request, call_next):
                 return JSONResponse(status_code=403, content={"detail": "Set up MFA first."})
             request.state.user = state[0]
             role = state[0]["role"]
-            if role != "admin":
+            if custom_roles.custom(role):
+                with db() as c:
+                    if not (path in ("/api/settings", "/api/status") or path.startswith("/api/auth/") or
+                            path == "/api/onboarding" or custom_roles.allowed(c, role, path, request.method) or
+                            (path == "/api/security/resource-policies" and request.method == "GET" and
+                             custom_roles.permits(custom_roles.grants(c, role), "settings.security"))):
+                        return JSONResponse(status_code=403, content={"detail": "Insufficient permissions."})
+                    parts = path.strip("/").split("/")
+                    if len(parts) >= 3 and parts[:2] == ["api", "connections"] and parts[2] not in ("test", "browse"):
+                        if not job_access.permits(resource_access.policy(c, "source", parts[2]), state[0]):
+                            return JSONResponse(status_code=404, content={"detail": "Source not found."})
+                    if len(parts) >= 3 and parts[:2] == ["api", "directories"]:
+                        row = c.execute("SELECT * FROM directories WHERE id=?", (parts[2],)).fetchone()
+                        if row and not resource_access.directory_allowed(c, MOUNTS, row, state[0]):
+                            return JSONResponse(status_code=404, content={"detail": "Directory not found."})
+            elif role != "admin":
                 own = {"/api/onboarding", "/api/settings", "/api/settings/profile", "/api/settings/avatar", "/api/settings/theme", "/api/preferences/shortcuts",
                        "/api/dashboard", "/api/status", "/api/mounts", "/api/changelog",
                        "/api/operations/search", "/api/operations/health", "/api/operations/activity",
@@ -898,7 +931,7 @@ class PinnedHostKey(paramiko.MissingHostKeyPolicy):
 class Remote:
     def __init__(self,c):
         self.c=c
-        self.ssh=self.ftp=self.session=None
+        self.ssh=self.ftp=self.session=self.cloud=None
         self.smb_cache={}
         self.base=c['path'].rstrip('/') or '/'
 
@@ -912,7 +945,11 @@ class Remote:
 
     def open(self):
         c=self.c; check_provider(c); proto=c['protocol']; port=c['port'] or DEFAULT_PORTS[proto]
-        if proto=='sftp':
+        if proto in cloud_sources.PROVIDERS:
+            if self.cloud is None:
+                self.cloud = cloud_sources.CloudSource(c, save_cloud_config, load_cloud_config)
+            self.cloud.open()
+        elif proto=='sftp':
             self.ssh = paramiko.SSHClient()
             known_hosts = Path(os.getenv("CINK_KNOWN_HOSTS", "/run/secrets/known_hosts"))
             if known_hosts.is_file():
@@ -940,6 +977,8 @@ class Remote:
             self.session.verify = os.getenv("CINK_CA_BUNDLE") or True
             self.base = f'https://{c["host"]}:{port}{quote("/" + self.base.strip("/"))}'
     def list(self,path):
+        if self.c["protocol"] in cloud_sources.PROVIDERS:
+            return self.cloud.list(path)
         if self.c["protocol"] == "smb":
             import smbclient
             entries = []
@@ -1069,6 +1108,13 @@ class Remote:
         self.download_from(path, dst, 0)
 
     def download_from(self, path, dst, offset=0):
+        if self.c["protocol"] in cloud_sources.PROVIDERS:
+            class TrafficWriter:
+                def write(self, block):
+                    result = dst.write(block)
+                    record_traffic(len(block))
+                    return result
+            return self.cloud.download_from(path, TrafficWriter(), offset)
         protocol = self.c['protocol']
         full = posixpath.join(self.base, path.lstrip('/'))
         def write(block):
@@ -1099,6 +1145,8 @@ class Remote:
 
     def read_sample(self, path):
         protocol = self.c["protocol"]
+        if protocol in cloud_sources.PROVIDERS:
+            return self.cloud.read_sample(path)
         if protocol == "webdav":
             with self.webdav_file(path, sample=True) as response:
                 return next(response.iter_content(1), b"")
@@ -1113,6 +1161,8 @@ class Remote:
         with self.ftp.transfercmd("RETR " + full_path) as stream:
             return stream.recv(1)
     def close(self):
+        if self.cloud:
+            self.cloud.close()
         if self.smb_cache:
             import smbclient
             smbclient.reset_connection_cache(connection_cache=self.smb_cache, fail_on_error=False)
@@ -1137,18 +1187,9 @@ def valid_service_url(value, https_only=False):
     except ValueError:
         return False
 
-def send_notice(provider,config,message):
-    if not config.get("token") or (provider == "telegram" and not config.get("target")):
-        raise ValueError("Complete the notification configuration first")
-    if provider == "gotify" and not valid_service_url(config.get("url", "")):
-        raise ValueError("Invalid notification server")
-    if provider=='telegram':
-        response=requests.post('https://api.telegram.org/bot'+config['token']+'/sendMessage',json={'chat_id':config['target'],'text':message},timeout=10,allow_redirects=False)
-    else:
-        response=requests.post(config['url'].rstrip('/')+'/message',headers={'X-Gotify-Key':config['token']},json={'title':'Cink Stor','message':message},timeout=10,allow_redirects=False)
-    if not 200 <= response.status_code < 300: raise ValueError('Notification delivery failed')
-    if provider == 'telegram' and response.json().get('ok') is False:
-        raise ValueError('Telegram rejected the notification')
+def send_notice(provider, config, message):
+    notification_providers.send(provider, config, message)
+
 
 def format_run_notice(name,status,run):
     summary=json.loads(run['summary']) if run else {}
@@ -1221,7 +1262,7 @@ def notify_run(jid,status,rid=None):
         name=row['name'] if row else 'Sync job'
         message=format_run_notice(name,status,run)
         for provider,config in notification_config().items():
-            if provider in ('telegram','gotify') and config.get('enabled'):
+            if provider in notification_providers.PROVIDERS and config.get('enabled'):
                 if not notice_delivery.deliver(provider, config, message, status, jid, send_notice, db):
                     event('error',provider+' notification delivery failed')
     except Exception: event('error','Notification configuration could not be read')
@@ -1259,7 +1300,7 @@ def _run_job(jid, analyze, retry_path, cancel):
                   (rid, jid, start, None, "running", json.dumps(counts), ""))
     remote = None
     counts.update(removed=0, planned_removals=0, planned_folders=0, created_folders=0)
-    seen = set()
+    seen = None
     acquired = False
     status = "error"
     try:
@@ -1275,6 +1316,8 @@ def _run_job(jid, analyze, retry_path, cancel):
         j=dict(j)
         j["file_rules"] = json.loads(j["file_rules"])
         j["bandwidth"] = json.loads(j["bandwidth"])
+        if j["delete_extras"]:
+            seen = PathIndex()
         validate_job(Job(**{k:v for k,v in j.items() if k != "schedule_ui"}))
         if j["sync_mode"] == "two_way":
             two_way.sync(__import__(__name__, fromlist=[""]), j, analyze, retry_path, cancel, progress, counts, logs)
@@ -1562,34 +1605,45 @@ def _run_job(jid, analyze, retry_path, cancel):
                         while pending:
                             pending.popleft().result()
             if j["delete_extras"] and not retry_path and not cancel.is_set() and not counts["errors"]:
-                plan = list(storage.candidates(root, j, seen, cancel, source=localroot, allow_colon=webdav_colons,
-                    file_filter=lambda rel, info: file_rules.matches_rules(rules, rel, info.st_size, info.st_mtime, rules_now)))
-                counts["planned_removals"] = len(plan)
-                if mirror_guard.empty_source_blocked(source_files, len(plan)):
-                    warning = "Mirror source has no eligible files. No files were removed."
-                    logs.append(warning)
-                    if not analyze:
-                        raise ValueError(warning)
-                if mirror_guard.blocked(len(plan)):
-                    warning = (f"Mirror removal limit exceeded ({len(plan)} planned, "
-                               f"limit {mirror_guard.limit()}). No files were removed.")
-                    logs.append(warning)
-                    if not analyze:
-                        raise ValueError(warning)
-                for rel, snapshot in plan:
+                # Spool the complete removal plan before applying safety guards.
+                with tempfile.TemporaryFile(mode="w+t", encoding="utf8") as removal_plan:
+                    for rel, snapshot in storage.candidates(root, j, seen, cancel, source=localroot,
+                            allow_colon=webdav_colons,
+                            file_filter=lambda rel, info: file_rules.matches_rules(
+                                rules, rel, info.st_size, info.st_mtime, rules_now)):
+                        removal_plan.write(json.dumps([rel, snapshot]) + "\n")
+                        counts["planned_removals"] += 1
+                    removals = counts["planned_removals"]
                     if cancel.is_set():
-                        break
-                    if analyze:
-                        progress.decision(rel, "remove", "Destination-only file in Mirror mode.")
-                        logs.append(f"Would remove: {rel}")
-                        continue
-                    if localroot and contained(localroot, rel, False).exists():
-                        raise ValueError("Source changed since listing")
-                    storage.archive(root, rid, rel, snapshot, allow_colon=webdav_colons)
-                    counts["removed"] += 1
-                    logs.append(f"Removed: {rel} → .cink-trash/{rid}/{rel}")
-                    with db() as c:
-                        c.execute("DELETE FROM state WHERE job_id=? AND path=?", (jid,rel))
+                        raise InterruptedError()
+                    if mirror_guard.empty_source_blocked(source_files, removals):
+                        warning = "Mirror source has no eligible files. No files were removed."
+                        logs.append(warning)
+                        if not analyze:
+                            raise ValueError(warning)
+                    if mirror_guard.blocked(removals):
+                        warning = (f"Mirror removal limit exceeded ({removals} planned, "
+                                   f"limit {mirror_guard.limit()}). No files were removed.")
+                        logs.append(warning)
+                        if not analyze:
+                            raise ValueError(warning)
+                    removal_plan.seek(0)
+                    for line in removal_plan:
+                        if cancel.is_set():
+                            break
+                        rel, snapshot = json.loads(line)
+                        snapshot = tuple(snapshot)
+                        if analyze:
+                            progress.decision(rel, "remove", "Destination-only file in Mirror mode.")
+                            logs.append(f"Would remove: {rel}")
+                            continue
+                        if localroot and contained(localroot, rel, False).exists():
+                            raise ValueError("Source changed since listing")
+                        storage.archive(root, rid, rel, snapshot, allow_colon=webdav_colons)
+                        counts["removed"] += 1
+                        logs.append(f"Removed: {rel} → .cink-trash/{rid}/{rel}")
+                        with db() as c:
+                            c.execute("DELETE FROM state WHERE job_id=? AND path=?", (jid,rel))
             elif j["delete_extras"] and not retry_path:
                 logs.append("Skipped removals because the run did not finish cleanly.")
         status='cancelled' if cancel.is_set() else ('error' if counts['errors'] else 'analyzed' if analyze else 'success')
@@ -1603,6 +1657,11 @@ def _run_job(jid, analyze, retry_path, cancel):
                     else 'Operation failed. Check paths, permissions and connection settings.')
     except Exception as e: status='error'; counts['errors']+=1; logs.append('Operation failed. Check paths, permissions and connection settings.')
     finally:
+        if seen is not None:
+            try:
+                seen.close()
+            except OSError:
+                logs.append("Temporary mirror index cleanup failed.")
         if acquired:
             SYNC_QUEUE.release()
         if remote:
@@ -1681,6 +1740,54 @@ def check_local_folders():
             if jid not in WATCH_ERRORS:
                 WATCH_ERRORS.add(jid)
                 event("error", f'Could not monitor the source folder for “{job["name"]}”. Check its path and permissions.')
+
+
+def run_cloud_watch_job(key, state):
+    success = False
+    try:
+        success = run_job(key[0]).get("status") == "success"
+    finally:
+        CLOUD_MONITOR.finish(key, state, success)
+
+
+def check_cloud_folders():
+    """Poll at most one cloud job per tick without blocking local monitoring."""
+    with db() as c:
+        rows = c.execute("""SELECT j.*, c.protocol AS source_protocol FROM jobs j
+            JOIN connections c ON c.id=j.source_connection
+            WHERE j.watch_enabled=1 AND j.source_type='connection'""").fetchall()
+    jobs = {(j["id"], j["source_connection"], j["source_path"], j["include_patterns"],
+             j["exclude_patterns"], j["watch_delay"]): j for j in rows
+            if j["source_protocol"] in cloud_sources.PROVIDERS}
+    CLOUD_MONITOR.retain(jobs)
+    key = CLOUD_MONITOR.due(jobs, time.monotonic())
+    if key is None:
+        return
+    job = jobs[key]
+    remote = None
+    try:
+        remote = Remote(connrow(job["source_connection"]))
+        remote.open()
+        signature = cloud_monitor.fingerprint(remote.cloud, job["source_path"], job)
+        ready, recovered = CLOUD_MONITOR.observe(key, signature, job["watch_delay"], time.monotonic())
+        if recovered:
+            event("info", f'Cloud monitoring resumed for “{job["name"]}”.')
+        if ready:
+            with GUARD:
+                busy = job["id"] in LOCKS or UPDATING or SHUTTING_DOWN
+            if not busy:
+                state = CLOUD_MONITOR.begin(key)
+                try:
+                    threading.Thread(target=run_cloud_watch_job, args=(key, state), daemon=True).start()
+                except Exception:
+                    CLOUD_MONITOR.finish(key, state, False)
+                    raise
+    except Exception:
+        if CLOUD_MONITOR.failed(key, time.monotonic()):
+            event("error", f'Could not monitor cloud source for “{job["name"]}”. Check access and scan limits.')
+    finally:
+        if remote:
+            remote.close()
 
 
 def clean_expired_trash():
@@ -1785,20 +1892,59 @@ def approve_ssh(x: SSHApproval):
 def connections():
     with db() as c:
         user = job_access.current_user.get()
-        rows = c.execute("SELECT id,name,protocol,host,port,username,path,verify_tls FROM connections")
+        rows = c.execute("SELECT id,name,protocol,host,port,username,path,verify_tls,password FROM connections")
         result = []
         for row in rows:
+            writable = row["protocol"] in remote_write.SUPPORTED
+            if row["protocol"] in cloud_sources.PROVIDERS:
+                writable = cloud_sources.is_writable(row["protocol"], CIPHER.decrypt(row["password"].encode()).decode())
             if user and user["role"] == "general":
-                result.append({k: row[k] for k in ("id", "name", "protocol")} | {"can_manage_access": False})
+                result.append({k: row[k] for k in ("id", "name", "protocol")} | {"can_manage_access": False, "writable": writable})
             elif job_access.permits(resource_access.policy(c, "source", row["id"]), user):
-                result.append(dict(row) | {"can_manage_access": resource_access.manage(c, "source", row["id"], user)})
+                result.append({k: row[k] for k in row.keys() if k != "password"} | {"writable": writable, "can_manage_access": resource_access.manage(c, "source", row["id"], user)})
         return result
+
+@app.post('/api/cloud/resolve-share')
+def resolve_cloud_share(data: dict):
+    try:
+        return cloud_links.resolve(data.get("protocol"), data.get("link", ""), data.get("config", ""))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+def load_cloud_config(cid, protocol):
+    with db() as c:
+        row = c.execute("SELECT protocol,password FROM connections WHERE id=?", (cid,)).fetchone()
+    if not row or row["protocol"] != protocol:
+        raise ValueError("Cloud connection changed or was removed.")
+    return CIPHER.decrypt(row["password"].encode()).decode()
+
+def connection_writable(row):
+    if not row:
+        return False
+    if row["protocol"] in cloud_sources.PROVIDERS:
+        return cloud_sources.is_writable(row["protocol"], CIPHER.decrypt(row["password"].encode()).decode())
+    return row["protocol"] in remote_write.SUPPORTED
+
+
+def save_cloud_config(connection, raw):
+    """Persist refreshed OAuth tokens only if the saved credential is unchanged."""
+    if not connection.get("id"):
+        return
+    with db() as c:
+        row = c.execute("SELECT password FROM connections WHERE id=?", (connection["id"],)).fetchone()
+        if not row or CIPHER.decrypt(row["password"].encode()).decode() != connection["password"]:
+            raise ValueError("Cloud connection changed during operation.")
+        result = c.execute("UPDATE connections SET password=? WHERE id=? AND password=?",
+                           (CIPHER.encrypt(raw.encode()).decode(), connection["id"], row["password"]))
+        if result.rowcount != 1:
+            raise ValueError("Cloud connection changed during operation.")
+
 
 @app.get('/api/providers')
 def providers():
     return {protocol: {
         "list": True, "read": True, "destination": protocol == "local" or protocol in remote_write.SUPPORTED,
-        "compare_mtime": protocol in ("local", "sftp", "smb"),
+        "compare_mtime": protocol in ("local", "sftp", "smb", *cloud_sources.PROVIDERS),
         "default_port": DEFAULT_PORTS.get(protocol),
     } for protocol in ("local", *DEFAULT_PORTS)}
 
@@ -1815,15 +1961,15 @@ def update_connection(cid: str, x: ConnectionUpdate):
     port = x.port or DEFAULT_PORTS[x.protocol]
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
-        row = c.execute("SELECT protocol,host,port,username,path FROM connections WHERE id=?", (cid,)).fetchone()
-        if row is None:
+        row = c.execute("SELECT protocol,host,port,username,path,verify_tls FROM connections WHERE id=?", (cid,)).fetchone()
+        if row is None or not resource_access.allowed(c, MOUNTS, "remote", cid):
             raise HTTPException(404, "Connection not found")
         encrypted = None
         if x.password is not None:
             encrypted = CIPHER.encrypt(x.password.encode()).decode()
-        elif tuple(row)[:4] != (x.protocol, x.host, port, x.username):
-            raise HTTPException(400, "Enter a password for the changed server or account")
-        if tuple(row) != (x.protocol, x.host, port, x.username, x.path):
+        elif tuple(row) != (x.protocol, x.host, port, x.username, x.path, int(x.verify_tls)):
+            raise HTTPException(400, "Enter a password when changing the connection destination or security settings")
+        if tuple(row)[:5] != (x.protocol, x.host, port, x.username, x.path):
             c.execute("""DELETE FROM two_way_state WHERE job_id IN
                          (SELECT id FROM jobs WHERE source_connection=? OR dest_connection=?)""", (cid, cid))
             c.execute("""DELETE FROM remote_sync_state WHERE job_id IN
@@ -1883,9 +2029,9 @@ def browse_connection(x: ConnectionUpdate, path: str = "", connection_id: str | 
         if not connection_id:
             raise HTTPException(400, "Enter a password first.")
         saved = connrow(connection_id)
-        if (any(saved[k] != settings[k] for k in ("host", "protocol", "username")) or
+        if (any(saved[k] != settings[k] for k in ("host", "protocol", "username", "path", "verify_tls")) or
                 saved["port"] != (x.port or DEFAULT_PORTS[x.protocol])):
-            raise HTTPException(400, "Enter a password for the changed server or account.")
+            raise HTTPException(400, "Enter a password for the changed destination or security settings.")
         settings["password"] = saved["password"]
     check_provider(settings)
     path = str(validate_path(path, remote=True, allow_colon=settings["protocol"] == "webdav")).strip("/")
@@ -1912,9 +2058,9 @@ def test_edited_connection(cid: str, x: ConnectionUpdate):
     settings = x.model_dump()
     saved = connrow(cid)
     if x.password is None:
-        if (any(saved[k] != settings[k] for k in ("host", "protocol", "username")) or
+        if (any(saved[k] != settings[k] for k in ("host", "protocol", "username", "path", "verify_tls")) or
                 saved["port"] != (x.port or DEFAULT_PORTS[x.protocol])):
-            raise HTTPException(400, "Enter a password for the changed server or account")
+            raise HTTPException(400, "Enter a password for the changed destination or security settings")
         settings["password"] = saved["password"]
     check_provider(settings)
     return check_connection(settings)
@@ -1966,6 +2112,8 @@ def check_connection(settings):
 def del_connection(cid):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
+        if not resource_access.allowed(c, MOUNTS, "remote", cid):
+            raise HTTPException(404, "Connection not found")
         if c.execute('select 1 from jobs where source_connection=? OR dest_connection=?',(cid,cid)).fetchone():raise HTTPException(409,'Connection is used by a job')
         if c.execute("SELECT 1 FROM directories WHERE connection_id=?", (cid,)).fetchone():
             raise HTTPException(409, "Connection is used by a directory")
@@ -2018,7 +2166,7 @@ def update_directory(did: str, x: Directory):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         row = c.execute("SELECT * FROM directories WHERE id=?", (did,)).fetchone()
-        if row is None:
+        if row is None or not resource_access.directory_allowed(c, MOUNTS, row):
             raise HTTPException(404, "Directory not found")
         values = directory_values(x, c)
         used = c.execute("SELECT 1 FROM jobs WHERE source_directory=? OR dest_directory=?", (did, did)).fetchone()
@@ -2031,6 +2179,9 @@ def update_directory(did: str, x: Directory):
 def delete_directory(did: str):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
+        row = c.execute("SELECT * FROM directories WHERE id=?", (did,)).fetchone()
+        if row is None or not resource_access.directory_allowed(c, MOUNTS, row):
+            raise HTTPException(404, "Directory not found")
         if c.execute("SELECT 1 FROM jobs WHERE source_directory=? OR dest_directory=?", (did, did)).fetchone():
             raise HTTPException(409, "Directory is used by a job")
         c.execute("DELETE FROM directories WHERE id=?", (did,))
@@ -2082,6 +2233,7 @@ def get_job_access(jid: str, request: Request):
             raise HTTPException(404, "Job not found.")
         accounts = access_accounts(c, user)
         return {"policy": job_access.policy(c, jid), "accounts": accounts, "role": user["role"],
+                "available_roles": custom_roles.role_choices(c, user, "job"),
                 "current_user_id": user["id"]}
 
 
@@ -2128,6 +2280,7 @@ def get_resource_access(kind, rid, request):
     with db() as c:
         resource_editor(c, kind, rid, user)
         return {"policy": resource_access.policy(c, kind, rid), "accounts": access_accounts(c, user),
+                "available_roles": custom_roles.role_choices(c, user, kind),
                 "role": user["role"], "current_user_id": user["id"]}
 
 
@@ -2212,11 +2365,21 @@ def validate_job(job):
             raise HTTPException(400, "Two-way sync does not support mirror, Trash cleanup or folder monitoring.")
         if job.source_type == "connection":
             with db() as c:
-                source = c.execute("SELECT protocol FROM connections WHERE id=?", (job.source_connection,)).fetchone()
-            if not source or source["protocol"] not in remote_write.SUPPORTED:
-                raise HTTPException(400, "Two-way sync requires a local, SFTP, SMB or WebDAV source.")
+                source = c.execute("SELECT * FROM connections WHERE id=?", (job.source_connection,)).fetchone()
+            if not connection_writable(source):
+                raise HTTPException(400, "Two-way sync requires a writable source.")
+            if source["protocol"] in cloud_sources.PROVIDERS and not job.verify_transfers:
+                raise HTTPException(400, "Cloud transfers require checksum verification.")
     if job.watch_enabled and job.source_type != "local":
-        raise HTTPException(400, "Folder monitoring requires a local source")
+        with db() as c:
+            source = c.execute("SELECT protocol FROM connections WHERE id=?", (job.source_connection,)).fetchone()
+        if not source or source["protocol"] not in cloud_sources.PROVIDERS:
+            raise HTTPException(400, "Folder monitoring requires a local or supported cloud source")
+    if job.source_type == "connection":
+        with db() as c:
+            source_protocol = c.execute("SELECT protocol FROM connections WHERE id=?", (job.source_connection,)).fetchone()
+        if source_protocol and source_protocol["protocol"] in cloud_sources.PROVIDERS and job.delete_extras:
+            raise HTTPException(400, "Cloud sources support one-way copy without destination deletion.")
     dest = None
     if job.dest_connection:
         if job.delete_extras or job.trash_retention_days:
@@ -2224,10 +2387,12 @@ def validate_job(job):
         with db() as c:
             target = c.execute("SELECT * FROM connections WHERE id=?", (job.dest_connection,)).fetchone()
             origin = c.execute("SELECT * FROM connections WHERE id=?", (job.source_connection,)).fetchone() if job.source_connection else None
-        if not target or target["protocol"] not in remote_write.SUPPORTED:
-            raise HTTPException(400, "Choose an SFTP, SMB or WebDAV destination.")
+        if not connection_writable(target):
+            raise HTTPException(400, "Choose a writable destination.")
+        if target["protocol"] in cloud_sources.PROVIDERS and not job.verify_transfers:
+            raise HTTPException(400, "Cloud transfers require checksum verification.")
         validate_path(job.dest_path, remote=True, allow_colon=target["protocol"] == "webdav")
-        if origin and (origin["host"].lower(), origin["port"]) == (target["host"].lower(), target["port"]):
+        if origin and (origin["id"] == target["id"] or (origin["protocol"] not in cloud_sources.PROVIDERS and target["protocol"] not in cloud_sources.PROVIDERS and (origin["host"].lower(), origin["port"]) == (target["host"].lower(), target["port"]))):
             src = PurePosixPath(posixpath.normpath(posixpath.join(origin["path"], job.source_path.strip("/"))))
             dst = PurePosixPath(posixpath.normpath(posixpath.join(target["path"], job.dest_path.strip("/"))))
             if src.is_relative_to(dst) or dst.is_relative_to(src):
@@ -2471,8 +2636,15 @@ def run_detail(rid: str):
 
 
 @app.get('/api/status')
-def status():
+def status(request: Request):
+    user = request.state.user
+    rate = global_network.current_rate()
     with db() as c:
+        if custom_roles.custom(user["role"]):
+            grants = custom_roles.grants(c, user["role"])
+            if not (custom_roles.permits(grants, "sync") or custom_roles.permits(grants, "dashboard")):
+                return {'active': [], 'progress': {}, 'timezone': app_timezone(), 'traffic': [0] * 60,
+                        'sample_time': int(time.time()), 'global_bandwidth_kib': rate}
         with GUARD:
             visible_active = [jid for jid in LOCKS if job_access.visible(c, jid)]
             with PROGRESS_LOCK:
@@ -2487,7 +2659,8 @@ def status():
         for ts,size in PAYLOAD_TRAFFIC:
             age=now-ts
             if 0<=age<60: samples[59-age]+=size
-    return {'active':active,'progress':progress,'timezone':app_timezone(),'traffic':samples,'sample_time':now}
+    return {'active':active,'progress':progress,'timezone':app_timezone(),'traffic':samples,'sample_time':now,
+            'global_bandwidth_kib':rate}
 
 @app.get('/api/dashboard')
 def dashboard_overview(period: Literal["today", "week"] = "today"):
@@ -2498,7 +2671,7 @@ def dashboard_overview(period: Literal["today", "week"] = "today"):
 @app.get('/api/settings')
 def settings(request: Request):
     user = request.state.user
-    if user["role"] != "admin":
+    if user["role"] != "admin" and not custom_roles.custom(user["role"]):
         return {"timezone": app_timezone(), "clock_hours": preference("clock_hours", "24"),
                 "clock_date": preference("clock_date", "short"),
                 "profile": preference(f'profile:{user["id"]}', {"display_name": user["username"], "email": ""}),
@@ -2506,7 +2679,7 @@ def settings(request: Request):
     notices=notification_config()
     with db() as c:
         idle = auth.idle_minutes(c)
-    return {'timezone':app_timezone(),'idle_minutes':idle,'dashboard_show_manual':preference('dashboard_show_manual',False),
+    result = {'timezone':app_timezone(),'idle_minutes':idle,'dashboard_show_manual':preference('dashboard_show_manual',False),
             'resource_access_enabled':preference('resource_access_enabled',False),
             'strict_resource_access':preference('strict_resource_access',False),
             'critical_verification':preference('critical_verification',True),
@@ -2515,9 +2688,26 @@ def settings(request: Request):
             'profile':preference('profile' if user["id"] == 1 else f'profile:{user["id"]}',
                                  {'display_name':'Owner' if user["id"] == 1 else user["username"],'email':''}),
             'notification_types':preference('notification_types',DEFAULT_NOTICE_TYPES),
-            'notifications':{k:{'enabled':v.get('enabled',False),'configured':bool(v.get('token')),
-                'target':v.get('target',''),'url':v.get('url','')} for k,v in notices.items()},
+            'notifications':{k:notification_providers.public_config(k, v) for k,v in notices.items()},
             'version':app.version}
+    if custom_roles.custom(user["role"]):
+        with db() as c:
+            grants = custom_roles.grants(c, user["role"])
+        groups = {
+            "settings.general": ("timezone", "idle_minutes", "dashboard_show_manual", "clock_hours", "clock_date"),
+            "settings.security": ("resource_access_enabled", "strict_resource_access", "critical_verification"),
+            "settings.profile": ("profile", "avatar"),
+            "settings.notifications": ("notification_types", "notifications"),
+        }
+        visible = {"version": result["version"]}
+        for area, keys in groups.items():
+            if custom_roles.permits(grants, area):
+                visible.update({key: result[key] for key in keys})
+        # Time and clock formatting are used by the application shell.
+        for key in ("timezone", "clock_hours", "clock_date"):
+            visible.setdefault(key, result[key])
+        return visible
+    return result
 
 
 class ChangelogSeen(BaseModel):
@@ -2648,20 +2838,21 @@ def save_user_theme(data: UserTheme, request: Request):
     return {'status':'saved'}
 
 @app.put('/api/settings/notifications/{provider}')
-def notice_settings(provider:str,data:NoticeSettings):
-    if provider not in ('telegram','gotify'): raise HTTPException(404,'Unknown integration')
+def notice_settings(provider: str, data: NoticeSettings):
+    if provider not in notification_providers.PROVIDERS:
+        raise HTTPException(404, 'Unknown integration')
     with NOTICE_LOCK:
-        configs=notification_config()
-        config=data.model_dump()
-        if not config['token']: config['token']=configs.get(provider,{}).get('token','')
-        if provider == 'gotify' and config['url'] and not valid_service_url(config['url']):
-            raise HTTPException(400, 'Enter a server URL without credentials, query or fragment')
-        if config['enabled'] and (not config['token'] or (provider=='telegram' and not config['target']) or (provider=='gotify' and not valid_service_url(config['url']))):
-            raise HTTPException(400,'Complete the integration details first')
-        configs[provider]=config
-        save_preference('notifications',CIPHER.encrypt(json.dumps(configs).encode()).decode())
-    event('info',provider+' settings updated')
-    return {'status':'saved'}
+        configs = notification_config()
+        try:
+            config = notification_providers.merge_config(provider, data.model_dump(), configs.get(provider))
+            notification_providers.validate(provider, config)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        configs[provider] = config
+        save_preference('notifications', CIPHER.encrypt(json.dumps(configs).encode()).decode())
+    event('info', provider + ' settings updated')
+    return {'status': 'saved'}
+
 
 @app.put('/api/settings/notification-types')
 def notice_types(data:NoticeTypes):
@@ -2671,7 +2862,7 @@ def notice_types(data:NoticeTypes):
 
 @app.post('/api/settings/notifications/{provider}/test')
 def test_notice(provider:str):
-    if provider not in ('telegram','gotify'): raise HTTPException(404,'Unknown integration')
+    if provider not in notification_providers.PROVIDERS: raise HTTPException(404,'Unknown integration')
     config=notification_config().get(provider,{})
     try: send_notice(provider,config,'Cink Stor notification test')
     except Exception: raise HTTPException(400,'Notification delivery failed. Check the saved configuration.')
@@ -2873,7 +3064,7 @@ def notify_backup(status, trigger, archive=None):
         else:
             lines.append("🔴 Check backup folder permissions and available space.")
         for provider, config in notification_config().items():
-            if provider in ("telegram", "gotify") and config.get("enabled"):
+            if provider in notification_providers.PROVIDERS and config.get("enabled"):
                 if not notice_delivery.deliver(provider, config, "\n".join(lines), status, None, send_notice, db):
                     event("error", provider + " backup notification delivery failed")
     except Exception:
@@ -3212,7 +3403,7 @@ def file_manager_sources():
         local = [{"kind": "local", "id": k, "name": k, "protocol": "local", "available": v.is_dir()}
                  for k, v in MOUNTS.items() if resource_access.allowed(c, MOUNTS, "local", k)]
     return (local +
-            [dict(r, kind="remote", available=True) for r in remote])
+            [dict(r, kind="remote", available=True, writable=r["protocol"] not in cloud_sources.PROVIDERS) for r in remote])
 
 
 @app.get("/api/file-manager/list")
@@ -3644,4 +3835,12 @@ def index(request: Request):
 from .operations_routes import router as operations_router
 app.include_router(operations_router)
 from .request_metrics_routes import install as install_request_metrics
-install_request_metrics(app, lambda: sched.cink_metrics.snapshot(), lambda: SYNC_QUEUE.snapshot())
+def can_view_network_metrics(user):
+    if not custom_roles.custom(user.get("role")):
+        return False
+    with db() as c:
+        return custom_roles.permits(custom_roles.grants(c, user["role"]), "settings.network")
+
+
+install_request_metrics(app, lambda: sched.cink_metrics.snapshot(), lambda: SYNC_QUEUE.snapshot(),
+                        can_view_network_metrics)

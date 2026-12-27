@@ -38,7 +38,7 @@ export const tours:Record<string,TourStep[]>={
   {target:'#file-manager .fm-table-head, #file-manager .fm-row:has(input:checked), #file-manager .fm-selection',sample:"file-bulk",group:true,title:"Bulk operations",description:"Select the checkboxes beside files or folders to show the sticky selection toolbar at the bottom. Copy, Cut and Delete apply to the selected items. Clear selection with the close button."}
  ],
  settings:[
-  {target:'[data-tour="settings-tabs"], [data-tour="settings-mobile-tabs"]',title:"Settings sections",description:"Use the tabs or section selector to switch between available settings. User Profile manages your account and Theme controls your appearance."},
+  {target:'[data-tour="settings-tabs"], [data-tour="settings-mobile-tabs"]',title:"Settings sections",description:"Use the tabs or section selector to switch between available settings. User Profile contains account security and appearance settings."},
   {target:'[data-tour="settings-search"]',optional:true,title:"Search settings",description:"Search for a setting by name or keyword. Matching sections appear in All Settings."},
   {target:'[data-tour="settings-all"], [data-tour="settings-all-mobile"]',optional:true,title:"All Settings",description:"Choose All Settings to browse the available sections together. Expand a section to see its controls."}
  ],

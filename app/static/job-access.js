@@ -41,7 +41,7 @@
     const text=el("span","",card); el("strong",title,text); el("small",description,text); return n;
   }
   function badge(parent,role) {
-    const b=el("span","",parent,"users-badge role-"+role); icon(b,shield); el("span",roles[role]||role,b);
+    const b=el("span","",parent,"users-badge "+(["general","network","admin"].includes(role)?"role-"+role:"")); icon(b,shield); el("span",roles[role]||role,b);
   }
   function avatar(parent,account) {
     const a=el("span","",parent,"access-avatar");
@@ -75,7 +75,9 @@
     });
     dialog.showModal();
     try {
-      const {policy,accounts,role,current_user_id}=await request(kind,id);
+      const {policy,accounts,role,current_user_id,available_roles}=await request(kind,id);
+      const choices=Array.isArray(available_roles)?available_roles.map(r=>[r.id,r.name]):Object.entries(roles);
+      for(const [id,name] of choices)roles[id]=name;
       content.replaceChildren();
       el("p","Choose who can access this "+({job:"sync job",directory:"directory",source:"sync source",mount:"mounted storage"}[kind])+".",content,"access-intro");
       if(kind==="directory")infoCard(content,"General users access directories through File Manager. These rules also restrict directory access there.");
@@ -86,17 +88,22 @@
       infoCard(limits,"Your account is included individually to prevent accidental loss of access. Another authorized manager can remove your access.");
       const roleGroup=el("fieldset","",limits,"access-role-group"); el("legend","Roles",roleGroup);
       const roleInputs=new Map();
-      for(const [value,label] of Object.entries(roles)){
+      for(const [value,label] of choices){
         if(kind==="source"&&value==="general")continue;
         if(role==="network"&&value==="admin")continue;
         const card=el("label","",roleGroup,"access-choice");
         const n=input(card,"checkbox",policy.roles.includes(value)); roleInputs.set(value,n);
-        badge(card,value); el("span",label,card,"access-sr-only");
+        badge(card,value);
       }
       if(role==="network")el("small","Administrators always retain access to network-managed rules.",roleGroup,"access-hint");
       const userGroup=el("fieldset","",limits,"access-user-group"); el("legend","Individual users",userGroup);
       const userInputs=new Map();
-      for(const account of accounts){
+      const sortedAccounts=[...accounts].sort((a,b)=>{
+        if(a.id===current_user_id)return b.id===current_user_id?0:1;
+        if(b.id===current_user_id)return -1;
+        return a.username.localeCompare(b.username,undefined,{sensitivity:"base",numeric:true})||a.id-b.id;
+      });
+      for(const account of sortedAccounts){
         if(kind==="source"&&account.role==="general")continue;
         const card=el("label","",userGroup,"access-choice access-user");
         const n=input(card,"checkbox",account.id===current_user_id||policy.users.includes(account.id)); n.disabled=account.id===current_user_id; userInputs.set(account.id,n);

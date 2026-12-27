@@ -118,7 +118,7 @@ dialog.dashboard-dialog.job-detail-dialog .detail-actions button {
 }
 
 /* Sync editor and job details spacing follows their own form containers. */
-.sync-guide .guide-folder {margin-bottom:-10px}
+.sync-guide .guide-folder {margin-bottom:0}
 .sync-guide .guide-steps {padding-bottom:5px}
 .sync-editor-dialog .compact-safety-field {margin-top:-10px}
 .sync-editor-dialog .bandwidth-section {margin-bottom:-10px}
@@ -176,7 +176,7 @@ dialog.job-detail-dialog details.operations-tools > summary {padding-block:0;min
  align-items:flex-end;
  flex-wrap:wrap;
  gap:8px 14px;
- margin:12px 0 8px;
+ margin:12px 0 16px;
 }
 .cink-react .sync-job-toolbar label {
  display:grid;
@@ -187,9 +187,9 @@ dialog.job-detail-dialog details.operations-tools > summary {padding-block:0;min
  font-weight:600;
 }
 .cink-react .sync-job-toolbar input {width:100%;min-width:0}
-.cink-react .sync-job-toolbar .sync-job-count {
- color:var(--soft);
- font-size:13px;
- line-height:1.5;
- padding-bottom:8px;
+.cink-react article[data-tour="sync-jobs"] > header {flex-wrap:wrap;align-items:center;gap:8px 16px}
+.cink-react article[data-tour="sync-jobs"] > header .dashboard-operations {margin:0;gap:8px}
+@media(max-width:600px) {
+ .cink-react article[data-tour="sync-jobs"] > header {align-items:flex-start;flex-direction:column}
+ .cink-react .sync-job-toolbar label {flex:1 1 100%;min-width:0}
 }

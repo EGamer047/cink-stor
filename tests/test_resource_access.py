@@ -64,7 +64,7 @@ class ResourceAccessTests(unittest.TestCase):
                 remote_job = next(j for j in request("GET", "/api/jobs").json() if j["id"] == "remote-job")
                 self.assertFalse(remote_job["source_restricted"])
                 self.assertEqual(request("GET", "/api/directories").json(), [])
-                self.assertTrue(all(set(c) <= {"id", "name", "protocol", "can_manage_access"} for c in request("GET", "/api/connections").json()))
+                self.assertTrue(all(set(c) <= {"id", "name", "protocol", "can_manage_access", "writable"} for c in request("GET", "/api/connections").json()))
                 self.assertNotIn("private-job", [j["id"] for j in request("GET", "/api/jobs").json()])
                 self.assertEqual(request("GET", "/api/jobs/private-job/access").status_code, 404)
                 listing = request("GET", "/api/file-manager/list?kind=local&id=media").json()["items"]

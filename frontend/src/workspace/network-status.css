@@ -1,0 +1,26 @@
+#side footer #health {display:flex;align-items:center;gap:7px}
+#side footer #health::before {content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;flex:none;margin:0}
+#side .collapsed-health-label {display:none}
+#side footer .global-throttling {display:flex;align-items:center;gap:6px;color:var(--soft);line-height:1.4;white-space:nowrap}
+#side .throttle-rate {display:inline-flex;align-items:center;gap:6px;color:var(--gold,#efbb69)}
+#side .transfer-icons {display:inline-flex;align-items:center}
+#side .transfer-icons svg {width:15px;height:15px}
+@media(min-width:871px) {
+ .cink-react.nav-collapsed #side footer {display:flex;align-items:center;gap:12px}
+ .cink-react.nav-collapsed #side footer .footer-label {display:none}
+ .cink-react.nav-collapsed #side .collapsed-health-label {display:block;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .cink-react.nav-collapsed #side .transfer-icons svg {width:20px;height:20px}
+}
+.cink-react article[data-tour="sync-jobs"] > .sync-jobs-header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.cink-react .sync-jobs-controls {display:flex;align-items:center;justify-content:flex-end;flex:1 1 340px;gap:8px;min-width:0}
+.cink-react .sync-jobs-controls .sync-job-toolbar {margin:0;flex:1 1 240px;max-width:360px;min-width:0}
+.cink-react .sync-jobs-controls .sync-job-toolbar label {flex:1 1 auto;min-width:0}
+.cink-react .sync-job-tools {display:flex;flex-wrap:nowrap;gap:6px;margin:0;flex:none}
+.cink-react .sync-job-tools .compact-tool {width:36px;min-width:36px;height:36px;padding:7px}
+.cink-react .sync-job-tools .tool-label {display:none}
+@media(max-width:600px) {
+ .cink-react .sync-jobs-controls {flex:1 1 100%;justify-content:space-between}
+ .cink-react .sync-jobs-controls .sync-job-toolbar {flex:1 1 0;max-width:none}
+ .cink-react .sync-jobs-controls .sync-job-toolbar input {min-width:0}
+}
+.sync-jobs-controls .sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}

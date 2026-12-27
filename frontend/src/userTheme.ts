@@ -20,11 +20,12 @@ function apply(value:UserTheme){
 function read():UserTheme{
  return {theme:localStorage.getItem("theme")||"dark",dark_palette:localStorage.getItem("palette-dark")||"mint",light_palette:localStorage.getItem("palette-light")||"mint",dark_custom:localStorage.getItem("custom-dark"),light_custom:localStorage.getItem("custom-light"),windows95_unlocked:localStorage.getItem("windows95-unlocked")==="yes"};
 }
-export function useUserTheme(username:string|undefined){
+export function useUserTheme(username:string|undefined,canRead=true,canWrite=true){
  const [ready,setReady]=useState<string|undefined>();
  useEffect(()=>{
   let live=true,loaded=false,saving=false,pending:UserTheme|undefined;
   if(!username){setReady(undefined);apply(defaults);return}
+  if(!canRead){apply(defaults);setReady(username);return}
   const save=async()=>{
    if(saving)return;
    saving=true;
@@ -35,9 +36,9 @@ export function useUserTheme(username:string|undefined){
   };
   const changed=()=>{if(loaded){try{pending=read();void save()}catch{/* Storage unavailable */}}};
   void apiRequest<UserTheme>("settings/theme").then(value=>{if(live)apply(value)}).catch(()=>{if(live)apply(defaults)}).finally(()=>{
-   if(live){loaded=true;window.addEventListener("cink-theme-change",changed);setReady(username)}
+   if(live){loaded=true;if(canWrite)window.addEventListener("cink-theme-change",changed);setReady(username)}
   });
   return()=>{live=false;window.removeEventListener("cink-theme-change",changed)};
- },[username]);
+ },[username,canRead,canWrite]);
  return ready===username&&!!username;
 }

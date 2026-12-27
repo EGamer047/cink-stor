@@ -1,5 +1,31 @@
 [
   {
+    "version": "1.0.8.0",
+    "date": "2026-12-27",
+    "summary": "Expanded cloud synchronization, settings security and network controls, and refined workspace usability.",
+    "changes": {
+      "Navigation": [
+        "Keep the workspace visible while switching pages and show an accessible loading state.",
+        "Prefetch navigation pages when hovering or focusing their links."
+      ],
+      "Notifications": [
+        "Configure Discord, Slack, Microsoft Teams, ntfy, Pushover and email alongside Telegram and Gotify."
+      ],
+      "Memory": [
+        "Inspect process memory and container cache details in App details.",
+        "Reduce Python memory growth during large Mirror scans by using temporary disk-backed indexes and plans."
+      ],
+      "Cloud synchronization": [
+        "Configure Google Drive, OneDrive, MEGA and S3 sources and supported cloud destinations.",
+        "Monitor cloud changes and manage supported sharing and two-way synchronization."
+      ],
+      "Settings and access": [
+        "Configure application bandwidth limits, inspect network usage and manage custom roles and resource access.",
+        "Refine settings navigation, validation feedback, provider menus and keyboard shortcuts."
+      ]
+    }
+  },
+  {
     "version": "1.0.7.9",
     "date": "2026-12-26",
     "summary": "Cink Stor introduces the updated product identity across the application and documentation.",

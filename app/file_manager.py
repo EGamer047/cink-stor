@@ -292,6 +292,11 @@ class RemoteFiles:
     def __init__(self, remote):
         self.remote = remote
 
+    def require_writable(self):
+        from .cloud_sources import PROVIDERS
+        if self.remote.c["protocol"] in PROVIDERS:
+            raise HTTPException(403, "Cloud sources are read-only in Cink Stor.")
+
     def full(self, path):
         return posixpath.join(self.remote.base, relative(path))
 
@@ -310,6 +315,7 @@ class RemoteFiles:
         return any(i["name"] == name for i in self.list(parent))
 
     def mkdir(self, path):
+        self.require_writable()
         r, proto = self.remote, self.remote.c["protocol"]
         if proto == "sftp":
             r.ftp.mkdir(self.full(path))
@@ -327,6 +333,7 @@ class RemoteFiles:
         self.remote.download(relative(path), output)
 
     def upload(self, path, source):
+        self.require_writable()
         r, proto = self.remote, self.remote.c["protocol"]
         if self.exists(path):
             raise HTTPException(409, "Destination already exists.")
@@ -364,6 +371,7 @@ class RemoteFiles:
                 raise HTTPException(409, "The remote file could not be uploaded.")
 
     def rename(self, path, target):
+        self.require_writable()
         if self.exists(target):
             raise HTTPException(409, "Destination already exists.")
         r, proto = self.remote, self.remote.c["protocol"]
@@ -381,6 +389,7 @@ class RemoteFiles:
                 raise HTTPException(409, "The remote item could not be moved.")
 
     def delete(self, path):
+        self.require_writable()
         path = relative(path)
         if not path:
             raise HTTPException(403, "Storage roots are protected.")

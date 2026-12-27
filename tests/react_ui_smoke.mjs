@@ -610,8 +610,8 @@ try {
   // Exercise update states without contacting the public registry.
   await evaluate(`(()=>{window.cinkOriginalFetch=window.fetch;window.cinkUpdateResponse={installed:"1.0.7.8.1",latest:"1.0.7.9",update_available:true,image:"ghcr.io/egamer047/cink@sha256:"+"a".repeat(64)};window.fetch=(url,options)=>String(url).includes("/settings/check-updates")?Promise.resolve(new Response(JSON.stringify(window.cinkUpdateResponse),{status:200,headers:{"Content-Type":"application/json"}})):window.cinkOriginalFetch(url,options)})()`);
   await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Check for updates').click()");
-  await wait(()=>evaluate("document.querySelector('.app-details-cards')?.textContent.includes('Verified release image')"));
-  assert.ok(await evaluate("document.querySelector('.app-details-cards').textContent.includes('ghcr.io/egamer047/cink:latest')"));
+  await wait(()=>evaluate("document.querySelector('.app-details-cards')?.textContent.includes('Update available')"));
+  assert.ok(await evaluate("document.querySelector('.app-details-cards').textContent.includes('Update the container through your Docker manager')"));
   await evaluate("window.cinkUpdateResponse={installed:'1.0.7.8.1',latest:'1.0.7.8.1',update_available:false,image:null};[...document.querySelectorAll('button')].find(b=>b.textContent==='Check for updates').click()");
   await wait(()=>evaluate("document.querySelector('.app-details-cards')?.textContent.includes('No newer release available')"));
   await evaluate("window.fetch=window.cinkOriginalFetch;delete window.cinkOriginalFetch;delete window.cinkUpdateResponse");
@@ -787,7 +787,7 @@ try {
     new MutationObserver(()=>{
       const tabs=[...document.querySelectorAll('.react-settings-tabs button')].map(b=>b.textContent);
       const links=[...document.querySelectorAll('nav a')].map(a=>a.getAttribute('title'));
-      if(tabs.some(t=>!['User Profile','Theme'].includes(t))||links.some(t=>['Directories','Sync sources','User management'].includes(t)))
+      if(tabs.some(t=>!['User Profile'].includes(t))||links.some(t=>['Directories','Sync sources','User management'].includes(t)))
         window.__roleLeaks.push({tabs,links});
     }).observe(document,{subtree:true,childList:true});
   `});
@@ -795,15 +795,12 @@ try {
   await wait(()=>evaluate("document.body.innerText.includes('Manage your Cink Stor account and sign-in security.')"));
   await sleep(1500);
   assert.deepEqual(await evaluate("window.__roleLeaks"),[]);
-  assert.equal(await evaluate("[...document.querySelectorAll('.react-settings-tabs button')].map(b=>b.textContent).join(',')"),"User Profile,Theme");
+  assert.equal(await evaluate("[...document.querySelectorAll('.react-settings-tabs button')].map(b=>b.textContent).join(',')"),"User Profile");
   assert.ok(await evaluate("document.querySelector('.profile-role')?.textContent.includes('General user')"));
-  await evaluate("[...document.querySelectorAll('.react-settings-tabs button')].find(b=>b.textContent==='Theme').click()");
-  await wait(()=>evaluate("location.hash==='#theme' && !!document.querySelector('.theme-controls') && !document.querySelector('.profile-role')"));
+  assert.ok(await evaluate("!!document.querySelector('.profile-theme-settings .theme-controls')"));
   await command("Page.navigate",{url:url+"/ui/settings#theme"});
-  await wait(()=>evaluate("!!document.querySelector('.theme-controls')"));
-  await evaluate("[...document.querySelectorAll('.react-settings-tabs button')].find(b=>b.textContent==='User Profile').click()");
-  await wait(()=>evaluate("!!document.querySelector('.profile-role')"));
-  assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.7.9')"));
+  await wait(()=>evaluate("!!document.querySelector('.profile-theme-settings .theme-controls') && !!document.querySelector('.profile-role')"));
+  assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.8.0')"));
   assert.ok(await evaluate("!!document.querySelector('#profile-button .profile-avatar')"));
   await command("Page.navigate",{url:url+"/ui/sync"});
   await wait(()=>evaluate("!!document.querySelector('main .source-header-action')"));

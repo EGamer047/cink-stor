@@ -49,7 +49,7 @@ html[data-cink-theme] .settings-panel button.primary{background:var(--mint);colo
 .settings-panel h2{font-size:24px;font-weight:700;line-height:1.3}
 .settings-panel .box>p{margin:6px 0 12px;line-height:1.6}
 .settings-search-field{max-width:360px}
-.settings-search-field input{margin-top:5px;width:100%}
+.settings-search-field input{margin-top:10px;width:100%}
 .settings-panel .account-security{margin-top:24px}
 .settings-panel .account-security hr{margin:22px 0 16px}
 

@@ -1,9 +1,11 @@
+import {canReadOptionalArea} from "../access";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Legacy API payloads contain heterogeneous fields. */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Box, Button, Input, Stack, Text, Heading } from "@chakra-ui/react";
 import { apiRequest } from "../api";
 import { DirectoryModal, type Mount, type Connection, type Directory } from "../files/Directories";
+import {canWriteSource,isCloudSource} from "../files/sourceCapabilities";
 import { hourlyCronField, schedule } from "./schedule";
 import { CloseIcon } from "../CloseIcon";
 import {useWorkspaceSession} from "../sessionContext";
@@ -22,8 +24,9 @@ function Select({label,value,options,onChange}:{label:string;value:string;option
   return <Box><Text mb="1">{label}</Text><select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>{options.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Box>;
 }
 export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row|null;initial?:GuideValues;onClose:()=>void;onSaved:()=>void;timezone?:string}) {
-  const role=useWorkspaceSession()?.role;
-  const canAddDirectory=role==="admin"||role==="network";
+  const session=useWorkspaceSession();
+ const role=session?.role;
+  const canAddDirectory=role==="admin"||role==="network"||session?.permissions?.directories==="write";
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const d=dialog.current;d?.showModal();return()=>d?.close()},[]);
   const [dirs,setDirs]=useState<Directory[]>([]),[mounts,setMounts]=useState<Mount[]>([]),[sources,setSources]=useState<Connection[]>([]);
@@ -63,7 +66,7 @@ export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row
   const [confirmation,setConfirmation]=useState<{title:string;message:string;resolve:(v:boolean)=>void}|null>(null);
   function confirmChange(title:string,message:string){return new Promise<boolean>(resolve=>setConfirmation({title,message,resolve}))}
   function finishConfirmation(value:boolean){confirmation?.resolve(value);setConfirmation(null)}
-  useEffect(()=>{Promise.all([apiRequest<Directory[]>("directories"),apiRequest<Mount[]>("mounts"),apiRequest<Connection[]>("connections")])
+  useEffect(()=>{Promise.all([canReadOptionalArea(session,"directories")?apiRequest<Directory[]>("directories"):Promise.resolve([] as Directory[]),canReadOptionalArea(session,"directories")?apiRequest<Mount[]>("mounts"):Promise.resolve([] as Mount[]),canReadOptionalArea(session,"sources")?apiRequest<Connection[]>("connections"):Promise.resolve([] as Connection[])])
     .then(([d,m,s])=>{setDirs(d);setMounts(m);setSources(s)}).catch(e=>setError(e.message))},[]);
   const update=(key:string,value:unknown)=>setForm((f:Row)=>({...f,[key]:value}));
   const field=(label:string,key:string,type="text",min?:number,max?:number)=><Box className={key==="retry_delay"||key==="reserve_mib"?"compact-safety-field":undefined}><Text mb="1">{label}</Text><Input aria-label={label} type={type} min={min} max={max} required={type==="number"||key==="name"} value={form[key]??""} onChange={e=>update(key,type==="number"?Number(e.target.value):e.target.value)}/></Box>;
@@ -84,7 +87,7 @@ export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row
       const fullPath=base?base+(path==="/"?"":"/"+path.replace(/^\/+/, "")):source?source.name+" · "+path:path;
       return {value,label:dirs.find(d=>"dir:"+d.id===value)?.name||(value.startsWith("existing:")?"Current "+(side==="source"?"source":"destination"):mount?.id||"Local"),
         endpoint:loc.remote?"remote:"+loc.remote:"local:"+loc.mount,path,fullPath,
-        protocol:source?.protocol.toUpperCase()||"Local",writable:!loc.remote||["sftp","smb","webdav"].includes(source?.protocol||"")};
+        protocol:source?.protocol.toUpperCase()||"Local",writable:!loc.remote||canWriteSource(source)};
     }).filter(o=>side==="source"||o.writable);
   }
   async function save(e:FormEvent) {
@@ -97,10 +100,11 @@ export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row
       const clean=(p:string)=>String(p||"").split("/").filter(Boolean).join("/");
       const ap=clean(a.path),bp=clean(b.path);
       if((a.remote||a.mount)===(b.remote||b.mount)&&(!ap||!bp||ap===bp||ap.startsWith(bp+"/")||bp.startsWith(ap+"/")))throw Error("Choose separate directories that do not contain each other.");
-      if(b.remote&&!sources.some(s=>s.id===b.remote&&["sftp","smb","webdav"].includes(s.protocol)))throw Error("This source cannot be used as a destination.");
-      if(two&&a.remote&&!sources.some(s=>s.id===a.remote&&["sftp","smb","webdav"].includes(s.protocol)))throw Error("Two-way sync requires a writable source.");
+      if(b.remote&&!canWriteSource(sources.find(s=>s.id===b.remote)))throw Error("This source cannot be used as a destination.");
+      if(two&&a.remote&&!canWriteSource(sources.find(s=>s.id===a.remote)))throw Error("Two-way sync requires a writable source.");
+      if((isCloudSource(sources.find(s=>s.id===b.remote))||(two&&isCloudSource(sources.find(s=>s.id===a.remote))))&&!form.verify_transfers)throw Error("Cloud transfers require checksum verification.");
       if(b.remote&&!two&&(form.delete_extras||form.trash_retention_days))throw Error("Mirror and Trash retention require a local destination.");
-      if(a.remote&&!two&&form.watch_enabled)throw Error("Monitoring requires a local source.");
+      if(a.remote&&!two&&form.watch_enabled&&!isCloudSource(sources.find(s=>s.id===a.remote)))throw Error("Monitoring requires a local or cloud source.");
       if(!form.name.trim())throw Error("Enter a sync job name.");
       const selected=days.filter((_,i)=>form.days[i]);
       const mode=form.scheduleMode;
@@ -131,7 +135,7 @@ export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row
     {canAddDirectory&&<button type="button" className="link" onClick={()=>setNewDir("source")}>＋ Add directory</button>}</div>
     <div className="directory-choice"><DirectoryPicker label={form.sync_mode==="two_way"||form.delete_extras?"Location B":"Destination directory"} value={to} options={directoryOptions("dest")} onChange={setTo}/>
     {canAddDirectory&&<button type="button" className="link" onClick={()=>setNewDir("dest")}>＋ Add directory</button>}</div>
-    <small className="info-note">{form.sync_mode==="two_way"?"Both directories can use local storage, SFTP, SMB or WebDAV.":"Remote destinations support SFTP, SMB and WebDAV. Mirror and Trash retention require a local destination."}</small>
+    <small className="info-note">{form.sync_mode==="two_way"?"Both directories must be writable. Cloud transfers require verification.":"Writable cloud sources, SFTP, SMB and WebDAV can be destinations. Mirror and Trash retention require a local destination."}</small>
     <section className="box sync-settings-box"><h3>Sync settings</h3>
     {form.sync_mode==="two_way"&&<ConflictPolicyControl value={normalizeConflictPolicy(form.conflict_policy)} onChange={v=>update("conflict_policy",v)}/>}
     {form.delete_extras&&form.sync_mode!=="two_way"&&<small className="info-note">Mirror copies Location A to Location B. Eligible files found only in B move to Trash.</small>}
@@ -142,9 +146,9 @@ export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row
       <small className="info-note">Higher values use more connections and disk bandwidth. Mirror removals wait for all transfers to succeed.</small>
       {check("Compare local file contents","verify_contents")}
       <small className="info-note">Read equal-size local files to detect changes even when timestamps match. This adds disk reads.</small>
-      {check("Monitor local source directory","watch_enabled")}
+      {check("Monitor source directory","watch_enabled")}
       {field("Quiet period in seconds","watch_delay","number",10,86400)}
-      <small className="info-note">Local directories are checked every 15 seconds. A sync starts after changes settle. Monitoring runs independently of the schedule.</small>
+      <small className="info-note">Local folders use filesystem monitoring. Cloud folders are polled periodically. A sync starts after changes settle.</small>
     </>}
     <h3>Transfer safety</h3>
     {check("Verify transferred files","verify_transfers")}

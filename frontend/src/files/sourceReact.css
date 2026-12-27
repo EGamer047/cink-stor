@@ -17,6 +17,30 @@
 .source-badge { color: var(--soft); border: 1px solid var(--edge); padding: 3px 8px; border-radius: 20px; font-size: 12px; }
 .react-modal:has(.source-editor), .react-modal:has(.source-browser), .react-modal:has(.source-confirm), .react-modal:has(.source-review-footer) { width: min(740px,96vw); max-width: 96vw; }
 .source-editor { display: grid; gap: 12px; }
+.storage-type-select { position: relative; display: grid; gap: 5px; min-width: 0; }
+.storage-type-select .storage-type-trigger {
+ display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px;
+ padding: 8px 12px; text-align: start; color: var(--ink); background: var(--card);
+ border: 1px solid var(--edge); border-radius: 7px;
+}
+.storage-type-trigger > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.storage-chevron { width: 18px; height: 18px; flex: none; }
+.storage-type-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; color: var(--soft); }
+.storage-type-icon svg { width: 24px; height: 24px; }
+.storage-type-menu {
+ position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 5;
+ display: grid; gap: 2px; max-height: min(300px, 42vh); overflow: auto; padding: 5px;
+ border: 1px solid var(--edge); border-radius: 8px; background: var(--card);
+ box-shadow: 0 12px 28px #0005;
+}
+.storage-type-menu [role=option] {
+ display: flex; align-items: center; gap: 10px; padding: 7px 9px;
+ border-radius: 5px; cursor: pointer; color: var(--ink); overflow-wrap: anywhere;
+}
+.storage-type-menu [role=option].active { background: var(--edge); }
+.storage-type-menu [role=option] > span:nth-child(2) { flex: 1; min-width: 0; }
+.storage-type-menu small { display: block; color: var(--soft); font-size: 11px; }
+.storage-check { color: var(--mint); }
 .source-editor .pair { gap: 12px; }
 .source-editor label { display: grid; gap: 5px; }
 .source-editor :is(input,select) { margin: 0 !important; }
@@ -76,3 +100,29 @@ dialog.wait-dialog .wait-content { display: flex; align-items: center; gap: 14px
 .source-card .source-badge.paused { background: color-mix(in srgb,var(--gold) 16%,var(--card)); color: var(--gold); padding: 3px 9px; border: 0; border-radius: 20px; font-weight: 600; font-size: inherit; }
 [data-theme=windows95] .source-card .source-badge.paused { background: #d4d0c8; color: #000080; border-radius: 0; }
 .source-editor .source-password > button { top: 26px; bottom: auto; }
+
+/* Provider list only. Keep scrolling available to touch, wheel and keyboard users. */
+.storage-type-popup {
+ position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 5;
+ border: 1px solid var(--edge); border-radius: 8px; background: var(--card);
+ box-shadow: 0 12px 28px #0005;
+}
+.storage-type-popup .storage-type-menu {
+ position: static; display: grid; max-height: min(300px,42vh); overflow: auto;
+ scrollbar-width: none; border: 0; box-shadow: none; border-radius: inherit;
+}
+.storage-type-popup .storage-type-menu::-webkit-scrollbar { display: none; }
+.storage-check svg { display: block; width: 18px; height: 18px; }
+.storage-scroll-hint {
+ position: absolute; inset-inline: 0; display: flex; justify-content: center;
+ pointer-events: none; color: var(--soft); height: 22px; align-items: center; opacity: .85;
+}
+.storage-scroll-up { top: 0; background: linear-gradient(color-mix(in srgb,var(--card) 96%,transparent),transparent); }
+.storage-scroll-down { bottom: 0; background: linear-gradient(transparent,color-mix(in srgb,var(--card) 96%,transparent)); }
+.storage-scroll-hint svg {
+ width: 16px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8;
+ stroke-linecap: round; stroke-linejoin: round;
+}
+@media(min-width:601px) {
+ .react-modal .source-editor { margin-right: -18px; }
+}

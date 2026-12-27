@@ -14,15 +14,18 @@ from .security import component, contained
 
 
 class DigestSink:
-    def __init__(self, cancel, output=None, on_bytes=None):
+    def __init__(self, cancel, output=None, on_bytes=None, limiter=None):
         self.cancel, self.output = cancel, output
         self.on_bytes = on_bytes
+        self.limiter = limiter
         self.digest = hashlib.sha256()
         self.size = 0
 
     def write(self, block):
         if self.cancel.is_set():
             raise InterruptedError("Transfer cancelled")
+        if self.limiter:
+            self.limiter.wait(len(block), self.cancel)
         if self.output:
             self.output.write(block)
         self.digest.update(block)
@@ -288,7 +291,7 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                 try:
                     progress.item(rel, "Transferring", size)
                     srcpath = posixpath.join(job["source_path"], rel).strip("/")
-                    if (source and job.get("verify_transfers", True) and not limiter.rate and limiter.scheduled is None
+                    if (source and job.get("verify_transfers", True) and not limiter.current_rate() and limiter.scheduled is None
                             and writer.can_copy_from(source)):
                         outcome = server_copy(api, writer, source, destination, srcpath, dstpath, size,
                                               cancel, progress, counts, logs)
@@ -308,6 +311,7 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                                 raise remote_write.RemoteSyncError("Insufficient local staging space.")
                             sink = DigestSink(cancel, temp, on_bytes=report)
                             if source:
+                                sink.limiter = limiter
                                 identity = api.remote_identity(source, srcpath)
                                 if not identity:
                                     raise remote_write.RemoteSyncError("Source metadata is insufficient for safe transfer.")
@@ -331,7 +335,7 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                                 raise remote_write.RemoteSyncError("Destination is a folder.")
                             if current[1] == sink.size and job.get("verify_transfers", True):
                                 with track(progress, rel, current[1], "Comparing existing file") as report:
-                                    check = DigestSink(cancel, on_bytes=report)
+                                    check = DigestSink(cancel, on_bytes=report, limiter=limiter)
                                     destination.download_from(dstpath, check)
                                 if check.digest.digest() == digest:
                                     remember(api, job["id"], rel, size, mtime, current)
@@ -354,7 +358,7 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                         stage = candidate
                         if job.get("verify_transfers", True):
                             with track(progress, rel, sink.size, "Verifying remote upload") as report:
-                                check = DigestSink(cancel, on_bytes=report)
+                                check = DigestSink(cancel, on_bytes=report, limiter=limiter)
                                 destination.download_from(stage, check)
                             if check.size != sink.size or check.digest.digest() != digest:
                                 raise remote_write.RemoteSyncError("Remote staging checksum mismatch.")

@@ -263,3 +263,8 @@ html[data-cink-theme] .cink-react .workspace-header #menu {border-radius:5px}
 
 .users-form .users-check { margin-block: 5px; }
 .cink-react .users-page > header .info-note { margin-top: 10px; }
+.workspace-loading {display:flex;align-items:center;gap:1rem;padding:1.5rem;margin:1rem 0;border:1px solid var(--border, currentColor);border-radius:12px;color:var(--text, inherit)}
+.workspace-loading p {margin:.3rem 0 0;color:var(--soft, inherit)}
+.workspace-loading-indicator {width:1.4rem;height:1.4rem;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:workspace-loading-spin .8s linear infinite}
+@keyframes workspace-loading-spin {to {transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce) {.workspace-loading-indicator {animation:none}}

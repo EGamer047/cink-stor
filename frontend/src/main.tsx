@@ -6,12 +6,14 @@ import { createRoot } from "react-dom/client";
 import { system, applyThemePreferences, type ThemePreference } from "./theme";
 import { store, setTheme as setStoredTheme } from "./store";
 import { pages, type Page } from "./routes";
+import {loadFiles,loadSettings,loadUsers} from "./routeChunks";
+import {installWorkspaceNavigation} from "./workspaceNavigation";
 import { WorkspaceShell, Dashboard, SyncPage } from "./workspace";
-const DirectoriesPage=lazy(()=>import("./files").then(m=>({default:m.DirectoriesPage})));
-const SourcesPage=lazy(()=>import("./files").then(m=>({default:m.SourcesPage})));
-const FilesPage=lazy(()=>import("./files").then(m=>({default:m.FilesPage})));
-const SettingsPage=lazy(()=>import("./settings").then(m=>({default:m.SettingsPage})));
-const UsersPage=lazy(()=>import("./users").then(m=>({default:m.UsersPage})));
+const DirectoriesPage=lazy(()=>loadFiles().then(m=>({default:m.DirectoriesPage})));
+const SourcesPage=lazy(()=>loadFiles().then(m=>({default:m.SourcesPage})));
+const FilesPage=lazy(()=>loadFiles().then(m=>({default:m.FilesPage})));
+const SettingsPage=lazy(()=>loadSettings().then(m=>({default:m.SettingsPage})));
+const UsersPage=lazy(()=>loadUsers().then(m=>({default:m.UsersPage})));
 import { AuthGate } from "./auth";
 import "./style.css";
 
@@ -37,6 +39,7 @@ function App() {
   const [error, setError] = useState("");
   const [pathname,setPathname]=useState(()=>location.pathname);
   const dispatch = useDispatch();
+  useEffect(()=>installWorkspaceNavigation(),[]);
   useEffect(()=>{
     const update=()=>setPathname(location.pathname);
     window.addEventListener("popstate",update);
@@ -83,7 +86,10 @@ function App() {
     return <Box p="6"><Text role="alert">Page unavailable.</Text><Button mt="3" asChild><a href="/ui/dashboard">Open dashboard</a></Button></Box>;
   }
   return <AuthGate><WorkspaceShell enabledPages={enabled}>
-    <Suspense fallback={<Box p="4">Loading page…</Box>}><View /></Suspense>
+    <Suspense fallback={<section className="workspace-loading" role="status" aria-live="polite">
+      <span className="workspace-loading-indicator" aria-hidden="true"/>
+      <div><strong>Loading workspace page</strong><p>Fetching the page. Please wait…</p></div>
+    </section>}><View /></Suspense>
   </WorkspaceShell></AuthGate>;
 }
 createRoot(document.getElementById("root")!).render(<Provider store={store}><ChakraProvider value={system}><WorkspaceErrorBoundary><App /></WorkspaceErrorBoundary></ChakraProvider></Provider>);

@@ -78,9 +78,10 @@ class Security(unittest.TestCase):
             self.assertNotIn("password", request("GET", "/api/connections").json()[0])
             self.assertEqual(request("PUT", "/api/connections/missing", json=settings).status_code, 404)
             capabilities = request("GET", "/api/providers").json()
-            self.assertEqual(set(capabilities), {"local", "sftp", "ftp", "ftps", "webdav", "smb"})
+            self.assertEqual(set(capabilities), {"local", "sftp", "ftp", "ftps", "webdav", "smb",
+                                                 "gdrive", "onedrive", "mega", "s3"})
             self.assertEqual({p for p, features in capabilities.items() if features["destination"]},
-                             {"local", "sftp", "webdav", "smb"})
+                             {"local", "sftp", "webdav", "smb", "gdrive", "onedrive", "mega", "s3"})
 
     def test_files_and_browser(self):
         with foundation.server() as request:

@@ -1,11 +1,11 @@
 [
   {"id":"settings_all","label":"Open All Settings","group":"Settings","binding":"s a","route":"settings","hash":"all","admin":true},
-  {"id":"settings_general","label":"Open General settings","group":"Settings","binding":"s g","route":"settings","hash":"general","admin":true},
   {"id":"settings_profile","label":"Open Profile settings","group":"Settings","binding":"s p","route":"settings","hash":"profile"},
   {"id":"settings_notifications","label":"Open Notification settings","group":"Settings","binding":"s n","route":"settings","hash":"notifications","admin":true},
   {"id":"settings_backups","label":"Open Backups","group":"Settings","binding":"s b","route":"settings","hash":"backups","admin":true},
+  {"id":"settings_security","label":"Open Security settings","group":"Settings","binding":"s e","route":"settings","hash":"security"},
+  {"id":"settings_network","label":"Open Network settings","group":"Settings","binding":"s w","route":"settings","hash":"network"},
   {"id":"settings_logs","label":"Open Logs","group":"Settings","binding":"s l","route":"settings","hash":"logs","admin":true},
-  {"id":"settings_theme","label":"Open Theme settings","group":"Settings","binding":"s t","route":"settings","hash":"theme"},
   {"id":"settings_details","label":"Open App details","group":"Settings","binding":"s d","route":"settings","hash":"app-details","admin":true},
   {"id":"settings_changelog","label":"Open Changelog","group":"Settings","binding":"s c","route":"settings","hash":"changelog","admin":true},
   {"id":"dashboard_today","label":"Dashboard: Today","group":"Dashboard","binding":"v t","route":"dashboard","target":"dashboard-today"},

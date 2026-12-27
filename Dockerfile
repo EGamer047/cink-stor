@@ -7,6 +7,8 @@ COPY frontend/ ./
 COPY app/shortcut-actions.json /app/shortcut-actions.json
 RUN pnpm build && test -s /app/react-static/index.html
 
+FROM rclone/rclone:1.70.3@sha256:34c729127386abec1c610b2aa024e39b4498dc2b4a72a0798ae21fbdc1b0493b AS cloud-runtime
+
 FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -15,6 +17,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SYNC_MOUNTS=/mnt/media,/mnt/downloads
 
 WORKDIR /app
+COPY --from=cloud-runtime /usr/local/bin/rclone /usr/local/bin/rclone
+RUN rclone version && rclone help backends > /tmp/rclone-backends \
+    && for backend in drive onedrive mega s3; do grep -Eq "^[[:space:]]*$backend[[:space:]]" /tmp/rclone-backends || exit 1; done \
+    && rm /tmp/rclone-backends
 COPY requirements.txt ./requirements.txt
 RUN python -m pip install --no-cache-dir --upgrade 'pip>=26.2,<27' \
     && python -m pip install --no-cache-dir -r requirements.txt

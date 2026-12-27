@@ -37,19 +37,20 @@
 .react-notice .notice-content .notice-heading time { display: block; white-space: nowrap; font-size: 11px; color: var(--soft); }
 .notice-menu.react-notice > header button { border-radius: 6px; display: inline-grid !important; place-items: center; padding: 0 !important; }
 
-.toast-item{position:fixed;bottom:20px;right:20px;z-index:20;display:flex;align-items:center;gap:10px;--toast-color:var(--mint);width:max-content;max-width:min(420px,92vw);white-space:normal;overflow-wrap:anywhere;background:linear-gradient(110deg,color-mix(in srgb,var(--toast-color) 10%,var(--card)),var(--card));color:var(--ink);border:1px solid var(--edge);border-left:4px solid var(--toast-color);border-radius:10px;padding:10px 12px;box-shadow:0 8px 28px #0004;animation:toast-enter .25s ease-out both}
+.toast-item{position:fixed;bottom:20px;right:20px;z-index:20;display:flex;align-items:center;gap:10px;--toast-color:var(--mint);width:max-content;max-width:min(420px,92vw);white-space:normal;overflow-wrap:anywhere;background:linear-gradient(110deg,color-mix(in srgb,var(--toast-color) 10%,var(--card)),var(--card));color:var(--ink);border:1px solid var(--edge);border-left:4px solid var(--toast-color);border-radius:10px;padding:10px 12px;box-shadow:0 8px 28px #0004}
 .toast-item.error{--toast-color:var(--red)}
 .toast-item.warning{--toast-color:#e99536}
+.toast-item.info{--toast-color:var(--blue)}
 .toast-item .toast-symbol{display:inline-flex;flex:none;color:var(--toast-color)}
 .toast-item>span:not(.toast-symbol){flex:1;min-width:0}
 .toast-item button{border:0;background:transparent;color:var(--soft);padding:4px;display:grid;place-items:center;flex:none}
 .toast-item svg{width:19px;height:19px}
-@keyframes toast-enter{from{opacity:0;transform:translateX(35px)}to{opacity:1;transform:translateX(0)}}
+
 @media(prefers-reduced-motion:reduce){.toast-item{animation:none}}
 html[data-theme="windows95"] .toast-item{border:2px outset #fff;border-left:4px solid var(--toast-color);background:#c0c0c0;border-radius:0;box-shadow:2px 2px #000}
 
-.toast-item.leaving{animation:toast-exit .2s ease-in both}
-@keyframes toast-exit{to{opacity:0;transform:translateX(35px)}}
+
+
 @media(prefers-reduced-motion:reduce){.toast-item.leaving{animation:none}}
 
 .notice-menu.react-notice .notice-kind-icon {display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:var(--hover);color:var(--blue)}

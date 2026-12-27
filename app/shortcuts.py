@@ -20,6 +20,7 @@ DEFAULTS = {
 }
 
 EXTRA_ACTIONS = json.loads(Path(__file__).with_name("shortcut-actions.json").read_text(encoding="utf-8"))
+RETIRED_ACTIONS = {"settings_general", "settings_theme"}
 DEFAULTS.update({action["id"]: action["binding"] for action in EXTRA_ACTIONS})
 
 
@@ -81,6 +82,13 @@ def normalize_stroke(stroke: str) -> str:
 
 
 def validate_bindings(bindings: dict[str, str]) -> dict[str, str]:
+    # Older clients may still submit the two retired settings shortcuts.
+    # Ignore only those known IDs, and continue validating all current actions.
+    bindings = {key: value for key, value in bindings.items() if key not in RETIRED_ACTIONS}
+    # Older open tabs can save without the newly introduced settings actions.
+    missing = set(DEFAULTS) - set(bindings)
+    if missing and missing <= {"settings_security", "settings_network"}:
+        bindings = complete_bindings(bindings)
     if set(bindings) != set(DEFAULTS):
         raise ValueError("Provide exactly the supported shortcut actions.")
     result = {}

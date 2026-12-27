@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Box, Button, Flex, Stack, Text } from "@chakra-ui/react";
+import { Button, Stack, Text } from "@chakra-ui/react";
 import { apiRequest } from "../api";
 import { useSettingsSectionActivity } from "./sectionActivity";
 import "./performance-panel.css";
@@ -67,25 +67,23 @@ export function PerformancePanel() {
   }, [active, refresh]);
 
   return <Stack gap="3" className="performance-panel" as="section" aria-labelledby="performance-title">
-    <Flex justify="space-between" align="center" gap="3" wrap="wrap">
-      <Box>
-        <Text as="h3" id="performance-title" fontWeight="semibold">API performance</Text>
-        <Text className="info-note">Recent process-local request timings. Refresh manually for a new snapshot.</Text>
-      </Box>
-      <Button type="button" variant="outline" disabled={loading} onClick={() => void refresh()}>
-        {loading ? "Refreshing…" : "Refresh metrics"}
+    <header className="performance-header">
+      <Text as="h3" id="performance-title" fontWeight="semibold">API performance</Text>
+      <Button type="button" variant="outline" className="performance-refresh" disabled={loading}
+        aria-label="Refresh metrics" title="Refresh metrics" aria-busy={loading} onClick={() => void refresh()}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 0 1 15.3-6.4L21 8m0-5v5h-5M21 12a9 9 0 0 1-15.3 6.4L3 16m0 5v-5h5"/>
+        </svg>
       </Button>
-    </Flex>
-    <Text className="info-note">Only route templates, methods, status counts and durations are sampled. Actual URLs, query strings and payloads are excluded. Samples reset when the service restarts.</Text>
+    </header>
+    <Text className="info-note">Recent process-local route timings and status counts. URLs, query strings and payloads are excluded. Refresh manually for a new snapshot.</Text>
     {error && <Text role="alert" color="fg.error">{error}{snapshot && " Previous snapshot shown."}</Text>}
     {snapshot && <>
       {snapshot.scheduler && <section aria-label="Scheduler performance">
         <Text as="h4" fontWeight="semibold">Scheduler</Text>
         <Text className="info-note">
           Since service start · {number.format(snapshot.scheduler.submitted)} submitted · {number.format(snapshot.scheduler.max_instance_skips)} skipped for concurrency · {number.format(snapshot.scheduler.missed)} missed · {number.format(snapshot.scheduler.errors)} errors
-        </Text>
-        <Text className="info-note">
-          Submission delay p50 / p95 · {snapshot.scheduler.submission_p50_ms == null ? "No samples" :
+          {" · "}Submission delay p50 / p95 · {snapshot.scheduler.submission_p50_ms == null ? "No samples" :
             `${number.format(snapshot.scheduler.submission_p50_ms)} / ${number.format(snapshot.scheduler.submission_p95_ms ?? 0)} ms`}
           {" · "}{number.format(snapshot.scheduler.delay_samples)} recent samples
         </Text>
@@ -94,9 +92,7 @@ export function PerformancePanel() {
         <Text as="h4" fontWeight="semibold">Filesystem queue</Text>
         <Text className="info-note">
           {number.format(snapshot.filesystem_queue.waiting)} waiting · {number.format(snapshot.filesystem_queue.acquired)} acquired · {number.format(snapshot.filesystem_queue.cancelled)} cancelled · {number.format(snapshot.filesystem_queue.errors)} errors
-        </Text>
-        <Text className="info-note">
-          Successful lock wait p50 / p95 · {snapshot.filesystem_queue.wait_p50_ms == null ? "No samples" :
+          {" · "}Successful lock wait p50 / p95 · {snapshot.filesystem_queue.wait_p50_ms == null ? "No samples" :
             `${number.format(snapshot.filesystem_queue.wait_p50_ms)} / ${number.format(snapshot.filesystem_queue.wait_p95_ms ?? 0)} ms`}
           {" · "}{number.format(snapshot.filesystem_queue.wait_samples)} recent samples
         </Text>

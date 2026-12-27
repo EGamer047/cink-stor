@@ -2,8 +2,9 @@
 import hashlib
 import posixpath
 from urllib.parse import quote
+from . import cloud_sources
 
-SUPPORTED = ("sftp", "webdav", "smb")
+SUPPORTED = ("sftp", "webdav", "smb", *cloud_sources.PROVIDERS)
 
 
 class RemoteSyncError(ValueError):
@@ -38,6 +39,8 @@ class RemoteWriter:
         self.protocol = remote.c["protocol"]
         if self.protocol not in SUPPORTED:
             raise RemoteSyncError("This protocol cannot safely publish remote files.")
+        if self.protocol in cloud_sources.PROVIDERS:
+            self.remote.cloud.require_write()
 
     def path(self, relative):
         return posixpath.join(self.remote.base, relative.lstrip("/"))
@@ -61,7 +64,9 @@ class RemoteWriter:
             raise RemoteSyncError(f"WebDAV server-side copy failed (HTTP {response.status_code}).")
 
     def mkdir(self, relative):
-        if self.protocol == "sftp":
+        if self.protocol in cloud_sources.PROVIDERS:
+            self.remote.cloud.mutate("mkdir", "--", self.remote.cloud.path(relative))
+        elif self.protocol == "sftp":
             self.remote.ftp.mkdir(self.path(relative))
         elif self.protocol == "smb":
             import smbclient
@@ -72,7 +77,9 @@ class RemoteWriter:
                     raise RemoteSyncError(f"WebDAV folder creation failed (HTTP {response.status_code}).")
 
     def upload(self, relative, stream, size):
-        if self.protocol == "sftp":
+        if self.protocol in cloud_sources.PROVIDERS:
+            self.remote.cloud.upload(relative, stream, size)
+        elif self.protocol == "sftp":
             with self.remote.ftp.open(self.path(relative), "wx") as target:
                 self.copy(stream, target)
         elif self.protocol == "smb":
@@ -106,7 +113,9 @@ class RemoteWriter:
             target.write(block)
 
     def move_new(self, source, destination):
-        if self.protocol == "sftp":
+        if self.protocol in cloud_sources.PROVIDERS:
+            self.remote.cloud.move_new(source, destination)
+        elif self.protocol == "sftp":
             # Standard SFTP rename fails when the destination already exists.
             self.remote.ftp.rename(self.path(source), self.path(destination))
         elif self.protocol == "smb":
@@ -120,7 +129,9 @@ class RemoteWriter:
                     raise RemoteSyncError(f"WebDAV move failed (HTTP {response.status_code}).")
 
     def remove_stage(self, relative):
-        if self.protocol == "sftp":
+        if self.protocol in cloud_sources.PROVIDERS:
+            self.remote.cloud.mutate("deletefile", "--", self.remote.cloud.path(relative))
+        elif self.protocol == "sftp":
             self.remote.ftp.remove(self.path(relative))
         elif self.protocol == "smb":
             import smbclient

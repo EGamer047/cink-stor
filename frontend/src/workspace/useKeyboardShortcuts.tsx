@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import {apiRequest} from "../api";
+import {useWorkspaceSession} from "../sessionContext";
+import {canReadSetting} from "../access";
 import {notify} from "../notifications";
 import {requestPageAction} from "../pageActions";
 import {navigateWorkspace,finishShortcutNavigation} from "../workspaceNavigation";
@@ -31,6 +33,7 @@ function runTarget(target:string,focus=false) {
 }
 
 export function useKeyboardShortcuts({role,enabledPages,current,toggleSidebar}:{role?:string;enabledPages:string[];current:string;toggleSidebar:()=>void}) {
+ const session=useWorkspaceSession();
  const [bindings,setBindings]=useState<ShortcutMap>(defaultShortcuts),[dialog,setDialog]=useState(false);
  const [loaded,setLoaded]=useState(false);
  const [attempt,setAttempt]=useState(0);
@@ -44,7 +47,8 @@ export function useKeyboardShortcuts({role,enabledPages,current,toggleSidebar}:{
    .catch(()=>{if(live)setLoaded(false)});
   return()=>{live=false};
  },[role,attempt]);
- const extraAllowed=extraActions.filter(a=>(!("admin" in a)||!a.admin||role==="admin")&&
+ const extraAllowed=extraActions.filter(a=>(a.id!=="settings_security"||canReadSetting(session,"settings.security"))&&
+  (a.id!=="settings_network"||canReadSetting(session,"settings.network"))&&(!("admin" in a)||!a.admin||role==="admin")&&
   (role!=="general"||!["directories","sources"].includes(a.route||""))&&
   (role==="admin"||!["recovery","conflicts"].includes(a.id)));
  const allowed=["dashboard","sync","files","settings","search","shortcuts","sidebar","refresh","new_job","upload","new_folder",

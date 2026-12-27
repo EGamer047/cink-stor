@@ -4,7 +4,7 @@ import sqlite3
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from . import auth, onboarding
+from . import auth, onboarding, custom_roles
 from .auth_routes import COOKIE, owner_state
 
 Role = Literal["general", "network", "admin"]
@@ -13,12 +13,12 @@ Role = Literal["general", "network", "admin"]
 class CreateUser(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=1024)
-    role: Role = "general"
+    role: str = "general"
     force_mfa: bool = False
 
 
 class UpdateUser(BaseModel):
-    role: Role | None = None
+    role: str | None = None
     enabled: bool | None = None
     force_mfa: bool | None = None
 
@@ -73,10 +73,14 @@ def router(get_db):
 
     @routes.post("")
     def create(data: CreateUser, request: Request):
-        try: auth.validate_identity(data.username, data.password)
+        try:
+            auth.validate_username(data.username)
+            auth.validate_temporary_password(data.password)
         except ValueError as exc: raise HTTPException(400, str(exc)) from None
         with get_db() as c:
             admin(c, request)
+            if not custom_roles.valid_role(c, data.role):
+                raise HTTPException(400, "Choose an existing role.")
             try:
                 cur = c.execute("""INSERT INTO owner(username,password_hash,must_change,role,force_mfa)
                     VALUES(?,?,1,?,?)""", (data.username, auth.password_hash(data.password), data.role, data.force_mfa))
@@ -90,6 +94,8 @@ def router(get_db):
             c.execute("BEGIN IMMEDIATE")
             actor = admin(c, request)
             row = target(c, uid)
+            if data.role is not None and not custom_roles.valid_role(c, data.role):
+                raise HTTPException(400, "Choose an existing role.")
             if uid == actor and (data.enabled is False or (data.role and data.role != "admin")):
                 raise HTTPException(400, "You cannot disable or demote your own account.")
             if uid == 1 and (data.enabled is False or (data.role and data.role != "admin")):
@@ -128,8 +134,8 @@ def router(get_db):
             c.execute("BEGIN IMMEDIATE")
             admin(c, request)
             row = target(c, uid)
-            if len(data.password) < 6:
-                raise HTTPException(400, "Use a temporary password of at least 6 characters.")
+            try: auth.validate_temporary_password(data.password)
+            except ValueError as exc: raise HTTPException(400, str(exc)) from None
             c.execute("UPDATE owner SET password_hash=?,must_change=1 WHERE id=?",
                       (auth.password_hash(data.password), uid))
             revoke(c, uid)

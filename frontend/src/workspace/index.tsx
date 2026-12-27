@@ -14,12 +14,14 @@ import {readClockPreferences,saveClockPreferences,type ClockPreferences} from ".
 import type { Directory, Mount, Connection } from "../files/Directories";
 import { createPortal } from "react-dom";
 const getDisplayClock=()=>readClockPreferences()||{timezone:"UTC",clock_hours:"24",clock_date:"short"};
+import "./network-status.css";
 import "./parity.css";
 import "./parity-overrides.css";
 import "./search-storage.css";
 import { schedule } from "./schedule";
 import { apiRequest } from "../api"
 import {useWorkspaceSession} from "../sessionContext"
+import {canOpenPage,canWriteArea,canReadOptionalArea,hasPermission} from "../access";
 import { SyncEditor } from "./SyncEditor"
 import { SyncGuide, type GuideValues } from "./SyncGuide";
 import { DependencyControl } from "./DependencyControl";
@@ -73,6 +75,7 @@ function Icon({path,color}:{path:string;color?:string}) {
 export function WorkspaceShell({children,enabledPages=[]}:{children:ReactNode;enabledPages?:string[]}) {
  const [open,setOpen]=useState(false),[collapsed,setCollapsed]=useState(()=>localStorage.getItem("nav-collapsed")==="true");
  const [shortcutNavigating,setShortcutNavigating]=useState(false);
+ const [globalBandwidth,setGlobalBandwidth]=useState(0);
  useEffect(()=>{
   const update=(event:Event)=>setShortcutNavigating((event as CustomEvent<boolean>).detail);
   window.addEventListener("cink-shortcut-navigation-state",update);
@@ -109,8 +112,9 @@ export function WorkspaceShell({children,enabledPages=[]}:{children:ReactNode;en
 
  useEffect(()=>{
   let live=true;
-  const check=()=>{void request("status").then(()=>{if(live)setOnline(true)}).catch(()=>{if(live)setOnline(false)})};
-  check();const timer=setInterval(check,8000);return()=>{live=false;clearInterval(timer)};
+  const check=()=>{void request<{global_bandwidth_kib?:number}>("status").then(data=>{if(live){setOnline(true);setGlobalBandwidth(Number(data.global_bandwidth_kib)||0)}}).catch(()=>{if(live){setOnline(false);setGlobalBandwidth(0)}})};
+  check();const timer=setInterval(check,8000);window.addEventListener("cink-settings-change",check);
+  return()=>{live=false;clearInterval(timer);window.removeEventListener("cink-settings-change",check)};
  },[]);
  useEffect(()=>{
   let live=true;
@@ -145,6 +149,7 @@ export function WorkspaceShell({children,enabledPages=[]}:{children:ReactNode;en
   });
  }
  const current=location.pathname.split("/")[2]||"dashboard";
+ useEffect(()=>{setOpen(false)},[current]);
  useEffect(()=>{const t=setInterval(()=>setClock(new Date()),1000);const sync=()=>setTheme(localStorage.getItem("theme")||"dark");window.addEventListener("cink-theme-change",sync);return()=>{clearInterval(t);window.removeEventListener("cink-theme-change",sync)}},[]);
  useEffect(()=>{
   const media=matchMedia("(max-width:870px)");
@@ -163,18 +168,22 @@ export function WorkspaceShell({children,enabledPages=[]}:{children:ReactNode;en
  const title=current==="users"?"User management":pages.find(p=>p[0]===current)?.[1]||"Dashboard";
  return <div className={"cink-react"+(collapsed?" nav-collapsed":"")}>
   <aside id="side" className={open?"open":""}><header><img src="/static/cink.svg" width="38" height="38" alt=""/><span className="brand-label">Cink Stor</span><button ref={closeButton} id="closeMenu" aria-label="Close navigation" onClick={()=>{setOpen(false);menuButton.current?.focus()}}><CloseIcon/></button></header>
-   <nav aria-label="Workspace" onKeyDown={e=>arrowFocus(e,"a[href]")}>{[0,1,2,3,4,5].map(i=>{const [id,label]=pages[i];if(role==="general"&&["directories","sources"].includes(id))return null;return <a key={id} href={"/ui/"+id+(id==="settings"&&role!=="admin"?"#profile":"")} title={label} aria-label={label} aria-current={current===id?"page":undefined}><Icon path={icons[id]}/><span className="nav-label">{label}</span></a>})}{role==="admin"&&<a className="nav-subitem" href="/ui/users" aria-current={current==="users"?"page":undefined} title="User management"><Icon path="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m14-6a4 4 0 0 1 4 4v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0m3-4a4 4 0 0 1 0 8"/><span className="nav-label">User management</span></a>}</nav>
-   <footer><span id="health" role="status" style={{color:online===false?"var(--red)":online?"var(--mint)":"var(--soft)"}}>{online===false?"Offline":online?"Server online":"Connecting..."}</span><small id="zone">{clockConfig?.timezone||"Loading time zone…"}</small>{version&&<small>Cink Stor v{version}</small>}</footer>
+   <nav aria-label="Workspace" onKeyDown={e=>arrowFocus(e,"a[href]")}>{[0,1,2,3,4,5].map(i=>{const [id,label]=pages[i];if(!canOpenPage(role,id,"",session?.permissions))return null;return <a key={id} href={"/ui/"+id} title={label} aria-label={label} aria-current={current===id?"page":undefined}><Icon path={icons[id]}/><span className="nav-label">{label}</span></a>})}{role==="admin"&&<a className="nav-subitem" href="/ui/users" aria-current={current==="users"?"page":undefined} title="User management"><Icon path="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m14-6a4 4 0 0 1 4 4v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0m3-4a4 4 0 0 1 0 8"/><span className="nav-label">User management</span></a>}</nav>
+   <footer>
+    <span id="health" role="status" aria-label={online===false?"Offline":online?"Server online":"Connecting"} title={online===false?"Offline":online?"Server online":"Connecting"} style={{color:online===false?"var(--red)":online?"var(--mint)":"var(--soft)"}}><span className="footer-label">{online===false?"Offline":online?"Server online":"Connecting..."}</span></span>
+    {globalBandwidth>0&&<small className="global-throttling" title={`App throttling \u00b7 ${globalBandwidth} KiB/s`}><span className="throttle-rate"><span className="transfer-icons" aria-label="Download and upload limit"><Icon path="M8 3v14m-4-4 4 4 4-4M16 21V7m-4 4 4-4 4 4"/></span><span className="footer-label">App throttling · {globalBandwidth} KiB/s</span></span></small>}
+    <small id="zone" className="footer-label">{clockConfig?.timezone||"Loading time zone..."}</small>{version&&<small className="footer-label">Cink Stor v{version}</small>}
+   </footer>
   </aside>
   {open&&<div id="shade" onClick={()=>{setOpen(false);menuButton.current?.focus()}}/>}
   {release&&<Modal title={"What\u2019s new in Cink Stor "+release.version} onClose={()=>closeRelease()}><div className="whats-new-content"><p>{release.summary}</p><ul>{Object.values(release.changes||{}).flat().slice(0,4).map((item,i)=><li key={i}>{item}</li>)}</ul></div><footer className="whats-new-footer"><button onClick={()=>closeRelease(true)}>View full changelog</button><button className="primary" onClick={()=>closeRelease()}>Got it</button></footer></Modal>}
   <ChartTooltips/><main inert={open&&mobile}><header ref={headerRef} className="workspace-header"><button data-tour="navigation" ref={menuButton} id="menu" aria-label="Open navigation" aria-controls="side" aria-expanded={mobile?open:!collapsed} onClick={menu}><Icon path="M3 6h18M3 12h18M3 18h18"/></button>
    <h1 data-tour={["sync","directories","sources","files"].includes(current)?current+"-overview":undefined}>{title}</h1>{clockConfig&&<time dateTime={clock.toISOString()} title={clockConfig.timezone}>{formatDate(clock,clockConfig.timezone,clockConfig.clock_hours,clockConfig.clock_date)}</time>}
    <GlobalSearch enabledPages={enabledPages} hideTrigger/>
-   <HeaderTools page={current} username={profile.username} role={role} automaticEnabled={releaseGate==="ready"&&!shortcutNavigating} theme={theme} avatar={profile.avatar} onConfigure={shortcuts.open} searchBinding={shortcuts.searchBinding}/>
-   {current==="sync"&&<Button data-tour="sync-create" className="primary source-header-action" variant="solid" onClick={()=>requestPageAction("cink-new-sync")}><Icon path="M5 12h14M12 5v14"/>New sync job</Button>}
-   {current==="directories"&&<Button data-shortcut="add-directory" data-tour="directory-create" className="primary source-header-action" variant="solid" onClick={()=>requestPageAction("cink-add-directory")}><Icon path="M5 12h14M12 5v14"/>Add directory</Button>}
-   {current==="sources"&&<Button data-shortcut="add-source" data-tour="source-create" className="primary source-header-action" variant="solid" onClick={()=>requestPageAction("cink-add-source")}><Icon path="M5 12h14M12 5v14"/>Add source</Button>}
+   <HeaderTools page={current} username={profile.username} role={role} automaticEnabled={releaseGate==="ready"&&!shortcutNavigating} theme={theme} canSwitchTheme={role==="admin"||role==="network"||role==="general"||hasPermission(session,"settings.theme",true)} avatar={profile.avatar} onConfigure={shortcuts.open} searchBinding={shortcuts.searchBinding}/>
+   {current==="sync"&&canWriteArea(session,"sync")&&<Button data-tour="sync-create" className="primary source-header-action" variant="solid" onClick={()=>requestPageAction("cink-new-sync")}><Icon path="M5 12h14M12 5v14"/>New sync job</Button>}
+   {current==="directories"&&canWriteArea(session,"directories")&&<Button data-shortcut="add-directory" data-tour="directory-create" className="primary source-header-action" variant="solid" onClick={()=>requestPageAction("cink-add-directory")}><Icon path="M5 12h14M12 5v14"/>Add directory</Button>}
+   {current==="sources"&&canWriteArea(session,"sources")&&<Button data-shortcut="add-source" data-tour="source-create" className="primary source-header-action" variant="solid" onClick={()=>requestPageAction("cink-add-source")}><Icon path="M5 12h14M12 5v14"/>Add source</Button>}
   </header><div id="view">{children}</div>{shortcuts.dialog}</main>
  </div>
 }
@@ -276,12 +285,13 @@ export function Dashboard() {
  </div>
 }
 export function SyncPage() {
+ const session=useWorkspaceSession();
  const [jobSearch,setJobSearch]=useState(""),[jobPage,setJobPage]=useState(0),[jobSize,setJobSize]=useState(20)
  const tourSample=useTourSample();
  const {jobs,status,error,action,refresh}=useWorkspace()
  const [locations,setLocations]=useState<{directories:Directory[];mounts:Mount[];sources:Connection[]}>({directories:[],mounts:[],sources:[]});
  const [locationError,setLocationError]=useState("");
- useEffect(()=>{let live=true;void Promise.all([request<Directory[]>("directories"),request<Mount[]>("mounts"),request<Connection[]>("connections")]).then(([directories,mounts,sources])=>{
+ useEffect(()=>{let live=true;void Promise.all([canReadOptionalArea(session,"directories")?request<Directory[]>("directories"):Promise.resolve([] as Directory[]),canReadOptionalArea(session,"directories")?request<Mount[]>("mounts"):Promise.resolve([] as Mount[]),canReadOptionalArea(session,"sources")?request<Connection[]>("connections"):Promise.resolve([] as Connection[])]).then(([directories,mounts,sources])=>{
   if(![directories,mounts,sources].every(Array.isArray))throw Error("Sync folder information could not be loaded.");
   if(live){setLocations({directories,mounts,sources});setLocationError("")}
  }).catch(e=>{if(live)setLocationError(e.message||"Sync folder information could not be loaded.")});return()=>{live=false}},[jobs.length]);
@@ -330,8 +340,11 @@ export function SyncPage() {
  {guiding&&<SyncGuide onClose={()=>setGuiding(false)} onSaved={()=>void refresh()} onDirect={()=>{setGuiding(false);setInitial(undefined);setEditor(null)}} onContinue={v=>{setInitial(v);setGuiding(false);setEditor(null)}}/>}
  {editor!==undefined&&<SyncEditor key={editor?.id??"new"} job={editor} initial={editor?undefined:initial} timezone={getDisplayClock().timezone} onClose={()=>{setEditor(undefined);setInitial(undefined)}} onSaved={()=>void refresh()}/>}
  {detail&&jobs.find(j=>j.id===detail)&&<JobDetailDialog job={jobs.find(j=>j.id===detail)!} locations={locations} active={status.active.includes(detail)} progress={status.progress[detail]} action={action} onClose={closeDetail} onEdit={()=>{setEditor(jobs.find(j=>j.id===detail)!);closeDetail()}}/>}
- <article data-tour="sync-jobs"><header><Heading size="lg">Sync jobs</Heading><div className="dashboard-operations" data-tour="sync-activity"><OperationsCenter/><RecoveryBrowser/><ConflictBrowser/></div></header>
- {jobs.length>0&&<div className="sync-job-toolbar"><label>Search sync jobs<Input type="search" placeholder="Search names, paths or locations…" value={jobSearch} onChange={e=>{setJobSearch(e.target.value);setJobPage(0)}}/></label><Text className="sync-job-count" role="status">{matchingCount.toLocaleString()} {matchingCount===1?"job":"jobs"}</Text></div>}
+ <article data-tour="sync-jobs"><header className="sync-jobs-header"><Heading size="lg">Sync jobs</Heading>
+ <div className="sync-jobs-controls">
+ {jobs.length>0&&<div className="sync-job-toolbar"><label><span className="sr-only">Search sync jobs</span><Input type="search" placeholder="Search names, paths or locations..." value={jobSearch} onChange={e=>{setJobSearch(e.target.value);setJobPage(0)}}/></label></div>}
+ <div className="dashboard-operations sync-job-tools" data-tour="sync-activity"><OperationsCenter/><RecoveryBrowser/><ConflictBrowser/></div>
+ </div></header>
  {(jobs.length||showExample)?<JobListPages size={jobSize} page={page} total={matchingCount} onSize={n=>{setJobSize(n);setJobPage(0)}} onPage={setJobPage}><div className="jobs-table" role="region" aria-label="Sync job results"><div className="jobs-heading"><span>Sync job</span><span>Folders</span><span className="action-headings"><span>Sync</span><span>Manage</span></span></div>
  {showExample?renderJob(exampleJob,true):pageJobs.map(j=>renderJob(j))}</div>
  {!showExample&&!matchingCount&&<p>No sync jobs match your search.</p>}
@@ -553,18 +566,20 @@ function JobFolder({job,side,locations}:{job:Job;side:"source"|"dest";locations:
  return <div className="job-folder" title={path}><span className="job-folder-icon"><Icon path={icon}/></span><div><small>{named?(source?"Location A":"Location B"):(source?"Source":"Destination")} · {provider}</small><b>{name}</b><span className="job-folder-path">{relative}</span></div></div>;
 }
 export function JobActionGroup({job,active,action,progress,onEdit,onDetails}:{job:Job;active:boolean;action:JobAction;progress?:Record<string,unknown>;onEdit:()=>void;onDetails:()=>void}){
+ const writable=canWriteArea(useWorkspaceSession(),"sync");
  const restricted=!!(job.source_restricted||job.dest_restricted);
  const sync=active?[["Progress","progress"],["Cancel run","cancel"],["Run log","log"]]:[["Sync now","run"],["Analyze","analyze"],["Run log","log"],...((job.cron||job.interval)?[[job.enabled?"Pause schedule":"Enable schedule","toggle"]]:[])];
  const manage=active?[["Details","details"]]:[["Edit","edit"],["Duplicate","duplicate"],["Reset state","reset"],["Delete","delete"],["Details","details"]];
  const [showProgress,setShowProgress]=useState(false);
  const [showLog,setShowLog]=useState(false);
- return <>{[[ "Sync",sync],["Manage",manage]].map(([label,items])=><div className="action-group" key={label as string}><small>{label as string}</small><div>{(items as string[][]).map(([text,key])=><button key={key} disabled={restricted&&["edit","duplicate","toggle"].includes(key)} className={"icon-action"+(key==="delete"?" bad":"")} data-action={key} aria-label={text} title={restricted&&["edit","duplicate","toggle"].includes(key)?"Directory access restricted":text} onClick={()=>{
+ return <>{[[ "Sync",sync],["Manage",manage]].map(([label,items])=><div className="action-group" key={label as string}><small>{label as string}</small><div>{(items as string[][]).filter(([,key])=>writable||["progress","log","details"].includes(key)).map(([text,key])=><button key={key} disabled={restricted&&["edit","duplicate","toggle"].includes(key)} className={"icon-action"+(key==="delete"?" bad":"")} data-action={key} aria-label={text} title={restricted&&["edit","duplicate","toggle"].includes(key)?"Directory access restricted":text} onClick={()=>{
   if(key==="edit")onEdit();else if(key==="details")onDetails();else if(key==="progress")setShowProgress(true);else if(key==="log")setShowLog(true);else void action(job,key);
  }}><Icon path={key==="toggle"?scheduleIcon(!!job.enabled):actionIcons[key]}/></button>)}</div></div>)}
  {showProgress&&<ProgressDetails job={job} progress={progress} autoOpen onClose={()=>setShowProgress(false)}/>}
  {showLog&&<RunLogDialog jobId={job.id} onClose={()=>setShowLog(false)}/>}</>
 }
 function JobDetailDialog({job,locations,active,progress,action,onClose,onEdit}:{job:Job;locations:Locations;active:boolean;progress?:Record<string,unknown>;action:JobAction;onClose:()=>void;onEdit:()=>void}){
+ const writable=canWriteArea(useWorkspaceSession(),"sync");
  const dialog=useRef<HTMLDialogElement>(null);
  const [runs,setRuns]=useState<Run[]>([]),[failed,setFailed]=useState<Array<{path:string;reason:string}>|null>(null),[error,setError]=useState("");
  useEffect(()=>{const d=dialog.current;d?.showModal();return()=>d?.close()},[]);
@@ -583,14 +598,14 @@ function JobDetailDialog({job,locations,active,progress,action,onClose,onEdit}:{
  ["Schedule",schedule(job),getDisplayClock().timezone+((job.cron||job.interval)&&!job.enabled?" · Paused":""),"blue"],
  [job.sync_mode==="two_way"||job.delete_extras?"Location A":"Source",source.name,source.path,source.remote?"mint":"blue"],
  [job.sync_mode==="two_way"||job.delete_extras?"Location B":"Destination",dest.name,dest.path,"gold"]].map(([label,value,desc,color],i)=><div key={label} className="detail-info-card"><span className="detail-icon" style={{"--detail-color":"var(--"+color+")"} as React.CSSProperties}><Icon path={[modeIcon,clockIcon,source.icon,dest.icon][i]}/></span><div><small>{label}</small><b>{value}</b><small>{desc}</small></div></div>)}
- </div><h2>Actions</h2><div className="detail-actions">{actions.map(([label,key])=><button key={key} data-action={key} className={key==="delete"?"bad":""} onClick={()=>{if(key==="edit")onEdit();else if(key==="progress")setProgressOpen(true);else void action(job,key).then(ok=>{if(ok)onClose()})}}><Icon color={key==="edit"?"var(--cink-accent)":undefined} path={key==="toggle"?(job.enabled?"M4 6h16v14H4zM4 10h16M8 3v6m8-6v6M9 15h6": "M4 6h16v14H4zM4 10h16M8 3v6m8-6v6M9 15l2 2 4-4"):actionIcons[key]}/>{label}</button>)}
+ </div><h2>Actions</h2><div className="detail-actions">{actions.filter(([,key])=>writable||key==="progress").map(([label,key])=><button key={key} data-action={key} className={key==="delete"?"bad":""} onClick={()=>{if(key==="edit")onEdit();else if(key==="progress")setProgressOpen(true);else void action(job,key).then(ok=>{if(ok)onClose()})}}><Icon color={key==="edit"?"var(--cink-accent)":undefined} path={key==="toggle"?(job.enabled?"M4 6h16v14H4zM4 10h16M8 3v6m8-6v6M9 15h6": "M4 6h16v14H4zM4 10h16M8 3v6m8-6v6M9 15l2 2 4-4"):actionIcons[key]}/>{label}</button>)}
  <button onClick={()=>void failedFiles()}><Icon path={statusIcons.error[1]}/>Failed files</button>
  {job.can_manage_access===true&&<button type="button" data-job-access={job.id}><Icon path="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/>Access controls</button>}
  <button data-action="log" onClick={()=>setLogOpen(true)}><Icon path={actionIcons.log}/>Run log</button></div>
  {logOpen&&<RunLogDialog jobId={job.id} onClose={()=>setLogOpen(false)}/>}
  {progressOpen&&<ProgressDetails job={job} progress={progress} autoOpen onClose={()=>setProgressOpen(false)}/>}
- {failed&&<Modal title="Failed files" onClose={()=>setFailed(null)}><div className="notice-list">{failed.length?failed.map(f=><article key={f.path} className="notice-entry error"><b>{f.path}</b><small>{f.reason}</small><button onClick={()=>void retry(f.path)}>Retry file</button></article>):<p>No failed files recorded.</p>}</div></Modal>}
- <DependencyControl jobId={job.id}/><JobNoticeControl jobId={job.id}/>{!(job.source_restricted||job.dest_restricted)&&<JobRevisions jobId={job.id}/>}
+ {failed&&<Modal title="Failed files" onClose={()=>setFailed(null)}><div className="notice-list">{failed.length?failed.map(f=><article key={f.path} className="notice-entry error"><b>{f.path}</b><small>{f.reason}</small>{writable&&<button onClick={()=>void retry(f.path)}>Retry file</button>}</article>):<p>No failed files recorded.</p>}</div></Modal>}
+ {writable&&<><DependencyControl jobId={job.id}/><JobNoticeControl jobId={job.id}/>{!(job.source_restricted||job.dest_restricted)&&<JobRevisions jobId={job.id}/>}</>}
  {!!job.watch_enabled&&<MonitorHealth jobId={job.id}/>}
  {error&&<p role="alert">{error}</p>}<h2 className="recent-runs-title">Recent runs</h2>{runs.map(r=><div key={r.id} className="line recent-run-row"><span className="run-row-icon" style={{"--status-color":"var(--"+(statusIcons[r.status]?.[0]||"soft")+")"} as React.CSSProperties}><Icon path={statusIcons[r.status]?.[1]||statusIcons.analyzed[1]}/></span><div className="grow">{job.name}<small>{stampRun(r.start,getDisplayClock().timezone,getDisplayClock().clock_hours,getDisplayClock().clock_date)}</small></div><RunDetails id={r.id} label={runLabel(r.status)}/></div>)}{!runs.length&&<p>No recent activity.</p>}
  </div></dialog>,document.body);
