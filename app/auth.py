@@ -28,11 +28,20 @@ def verify_password(password, encoded):
         return False
 
 
-def validate_identity(username, password):
+def validate_username(username):
     if not re.fullmatch(r"[A-Za-z0-9_.-]{3,64}", username):
         raise ValueError("Use 3–64 letters, numbers, dots, underscores or hyphens for the username.")
+
+
+def validate_identity(username, password):
+    validate_username(username)
     if not 12 <= len(password) <= 1024 or password.lower() == "admin":
         raise ValueError("Use a password of at least 12 characters.")
+
+
+def validate_temporary_password(password):
+    if not 6 <= len(password) <= 1024:
+        raise ValueError("Use a temporary password of at least 6 characters.")
 
 
 def initialize_auth(c):

@@ -4,6 +4,7 @@ import {Box, Button, Input, Stack, Text} from "@chakra-ui/react";
 import {apiRequest} from "../api";
 import {PasswordStrength} from "../PasswordStrengthMeter";
 import {PasswordField} from "./SettingFields";
+import {notify} from "../notifications";
 
 type Mode = "setup" | "change";
 
@@ -11,21 +12,21 @@ export function BackupPasswordControls({configured,mfa,critical,onSaved}:{config
  const [mode,setMode]=useState<Mode|null>(null);
  const [owner,setOwner]=useState(""),[code,setCode]=useState(""),[old,setOld]=useState("");
  const [password,setPassword]=useState(""),[confirm,setConfirm]=useState("");
- const [error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const [busy,setBusy]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{if(mode)dialog.current?.showModal()},[mode]);
  function close(){
   if(busy)return;
-  setMode(null);setOwner("");setCode("");setOld("");setPassword("");setConfirm("");setError("");
+  setMode(null);setOwner("");setCode("");setOld("");setPassword("");setConfirm("");
  }
  async function save(){
-  if(password!==confirm){setError("The new backup passwords do not match.");return}
-  if(password.length<12||password.length>1024){setError("Use a backup password of 12–1024 characters.");return}
-  setBusy(true);setError("");
+  if(password!==confirm){notify("The new backup passwords do not match.","warning");return}
+  if(password.length<12||password.length>1024){notify("Use a backup password of 12–1024 characters.","warning");return}
+  setBusy(true);
   try {
    await waitForOperation(()=>apiRequest("settings/backup-password","PUT",{...(critical?{password:owner,code}:{}),new_password:password,...(mode==="change"?{old_password:old}:{})}));
-   await onSaved();setBusy(false);setMode(null);setOwner("");setCode("");setOld("");setPassword("");setConfirm("");
-  }catch(e){setError((e as Error).message);setBusy(false)}
+   await onSaved();setBusy(false);setMode(null);setOwner("");setCode("");setOld("");setPassword("");setConfirm("");notify("Backup password saved.");
+  }catch(e){notify((e as Error).message,"error");setBusy(false)}
  }
  return <Box className="cink-backup-card"><Stack gap="3" className="backup-card-content backup-password-content">
   <Text as="h3" fontWeight="bold">Backup password</Text>
@@ -45,7 +46,6 @@ export function BackupPasswordControls({configured,mfa,critical,onSaved}:{config
     <PasswordStrength value={password} confirm={confirm}/>
     {critical&&<><PasswordField label="Login password" name="password" value={owner} set={setOwner}/>
     {mfa&&<label>Authenticator or recovery code<Input autoComplete="one-time-code" required value={code} onChange={e=>setCode(e.target.value)}/></label>}</>}
-    {error&&<Text role="alert">{error}</Text>}
     <footer className="settings-recovery-dialog-footer"><Button type="button" variant="outline" onClick={close}>Cancel</Button><Button type="submit" disabled={busy}>{busy?"Saving…":"Save backup password"}</Button></footer>
    </Stack></form>
   </dialog>}

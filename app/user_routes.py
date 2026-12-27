@@ -73,7 +73,9 @@ def router(get_db):
 
     @routes.post("")
     def create(data: CreateUser, request: Request):
-        try: auth.validate_identity(data.username, data.password)
+        try:
+            auth.validate_username(data.username)
+            auth.validate_temporary_password(data.password)
         except ValueError as exc: raise HTTPException(400, str(exc)) from None
         with get_db() as c:
             admin(c, request)
@@ -132,8 +134,8 @@ def router(get_db):
             c.execute("BEGIN IMMEDIATE")
             admin(c, request)
             row = target(c, uid)
-            if len(data.password) < 6:
-                raise HTTPException(400, "Use a temporary password of at least 6 characters.")
+            try: auth.validate_temporary_password(data.password)
+            except ValueError as exc: raise HTTPException(400, str(exc)) from None
             c.execute("UPDATE owner SET password_hash=?,must_change=1 WHERE id=?",
                       (auth.password_hash(data.password), uid))
             revoke(c, uid)

@@ -12,3 +12,13 @@
 #settings-panel .network-usage-card > p {
   line-height: 1.5;
 }
+.react-settings-layout :is(#settings-panel, .settings-panel) > .chakra-stack:has(> .network-controls) > .chakra-heading {
+  margin-bottom: 10px;
+}
+.react-settings-layout .network-controls .performance-panel section {
+  gap: 10px;
+  padding-top: 16px;
+}
+.react-settings-layout .network-controls .performance-panel :is(.performance-header, section) :is(h3, h4) {
+  line-height: 1.5;
+}

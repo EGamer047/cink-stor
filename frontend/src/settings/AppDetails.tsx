@@ -1,17 +1,18 @@
 import {displayTimestamp} from "../dateFormat";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {Box,Button,Stack,Text,Heading,Flex} from "@chakra-ui/react";
 import {apiRequest} from "../api";
 import {AutomationTokens} from "./AutomationTokens";
 import {GeneralControls} from "./GeneralControls";
 import {FeatureIcon} from "../FeatureIcon";
 import {startSettingsPolling,useSettingsSectionActivity} from "./sectionActivity";
+import {notify} from "../notifications";
 import "./feature-settings.css";
 type Details={version?:string;schema_version?:number;records?:Record<string,number>;disk?:{used:number;total:number}};
 type Diagnostics={version:string;database_ok:boolean;scheduler_running:boolean;backup_directory_ok:boolean;latest_backup:number|null;mounts:Array<{name:string;available:boolean;free:number|null;total:number|null}>};
 function DiagnosticsCard(){
- const [report,setReport]=useState<Diagnostics|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
- async function check(){setBusy(true);setError("");try{setReport(await apiRequest<Diagnostics>("operations/diagnostics"))}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ const [report,setReport]=useState<Diagnostics|null>(null),[busy,setBusy]=useState(false);
+ async function check(){setBusy(true);try{setReport(await apiRequest<Diagnostics>("operations/diagnostics"));notify("Diagnostics completed.")}catch(e){notify((e as Error).message,"error")}finally{setBusy(false)}}
  function download(){if(!report)return;const redacted={...report,mounts:report.mounts.map(({available,free,total})=>({available,free,total}))};
   const url=URL.createObjectURL(new Blob([JSON.stringify(redacted,null,2)],{type:"application/json"}));
   const a=document.createElement("a");a.href=url;a.download="cink-diagnostics.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -28,7 +29,6 @@ function DiagnosticsCard(){
  {report&&report.mounts.length>0&&<Box className="diagnostic-mounts">{report.mounts.map(m=><Flex key={m.name} justify="space-between" gap="3"><Text>{m.name}</Text><Text color="fg.muted">{m.available?bytes(m.free)+" free":"Unavailable"}</Text></Flex>)}</Box>}
  <Flex className="diagnostic-actions" gap="2" wrap="wrap"><Button className="primary" disabled={busy} onClick={()=>void check()}>{busy?"Checking…":"Run diagnostics"}</Button>
  <Button variant="outline" disabled={!report} onClick={download}><span className="button-icon"><FeatureIcon name="download"/></span>Export redacted report</Button></Flex>
- {error&&<Text role="alert">{error}</Text>}
  </Card>
 }
 type Metrics={cpu_percent?:number|null;cpu_cores?:number;memory_bytes?:number|null;memory_limit?:number|null;memory_raw_bytes?:number|null;memory_file_cache_bytes?:number|null;process_memory_bytes?:number|null;network_received_per_second?:number|null;network_sent_per_second?:number|null;platform?:string;architecture?:string;python?:string;uptime_seconds?:number};
@@ -45,14 +45,15 @@ function Card({title,children}:{title:string;children:React.ReactNode}){return <
  <Heading size="md" className="app-details-card-title"><span className="app-details-icon"><FeatureIcon name={cardIcons[title]}/></span>{title}</Heading>{children}</Stack></Box>}
 export function AppDetails({data,canDetailsRead=true,canDetailsWrite=false,isAdmin=false,canChangelogRead=false,canGeneralRead=false,canGeneralWrite=false}:{data?:Record<string,unknown>;canDetailsRead?:boolean;canDetailsWrite?:boolean;isAdmin?:boolean;canChangelogRead?:boolean;canGeneralRead?:boolean;canGeneralWrite?:boolean}) {
  const [details,setDetails]=useState<Details>({}),[metrics,setMetrics]=useState<Metrics>({}),[message,setMessage]=useState("");
+ const resourceFailure=useRef(false);
  const active=useSettingsSectionActivity();
  useEffect(()=>{
   if(!active||!canDetailsRead)return;
-  void apiRequest<Details>("settings/details").then(setDetails).catch(e=>setMessage(e.message));
-  const load=()=>void apiRequest<Metrics>("settings/resources").then(setMetrics).catch(e=>setMessage(e.message));
+  void apiRequest<Details>("settings/details").then(setDetails).catch(e=>notify(e.message,"error"));
+  const load=()=>void apiRequest<Metrics>("settings/resources").then(m=>{resourceFailure.current=false;setMetrics(m)}).catch(e=>{if(!resourceFailure.current)notify(e.message,"error");resourceFailure.current=true});
   return startSettingsPolling(load);
  },[active,canDetailsRead]);
- async function check(){try{const result=await apiRequest<Record<string,unknown>>("settings/check-updates","POST");setMessage(result.error?String(result.error):"Installed "+String(result.installed||"Unknown")+" · Latest "+String(result.latest||"Unknown")+" — "+(result.update_available?"Update available. Update the container through your Docker manager or deployment process.":"No newer release available"))}catch(e){setMessage((e as Error).message)}}
+ async function check(){try{const result=await apiRequest<Record<string,unknown>>("settings/check-updates","POST");if(result.error){notify(String(result.error),"error");return}setMessage("Installed "+String(result.installed||"Unknown")+" · Latest "+String(result.latest||"Unknown")+" — "+(result.update_available?"Update available. Update the container through your Docker manager or deployment process.":"No newer release available"))}catch(e){notify((e as Error).message,"error")}}
  return <Stack gap="4" className="app-details-cards">
  {canDetailsRead&&<><Card title="Cink"><Text className="app-version-line">Version {details.version||"…"} · Schema {details.schema_version||"…"}</Text><Text color="fg.muted">{details.records?Object.entries(details.records).map(([k,v])=>v+" "+k).join(" · "):"Loading application details…"}</Text></Card></>}
  {canGeneralRead&&data&&<Card title="General settings"><GeneralControls data={data} canWrite={canGeneralWrite}/></Card>}

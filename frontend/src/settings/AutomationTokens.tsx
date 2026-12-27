@@ -23,7 +23,7 @@ export function AutomationTokens(){
  async function create(e:React.FormEvent){e.preventDefault();setBusy(true);setMessage("");try{
   const r=await waitForOperation(()=>apiRequest<Token>("settings/automation-tokens","POST",{name,scopes:selected,jobs:allowed,days,password,code}));
   setSecret(r.token||"");setName("");setPassword("");setCode("");setAllowed([]);reload();
- }catch(err){setMessage((err as Error).message)}finally{setBusy(false)}}
+ }catch(err){notify((err as Error).message,"error")}finally{setBusy(false)}}
  async function revoke(id:string){setBusy(true);try{await waitForOperation(()=>apiRequest("settings/automation-tokens/"+id,"DELETE"));reload();notify("Token revoked.")}catch(e){notify((e as Error).message,"error")}finally{setBusy(false)}}
  return <Box borderWidth="1px" rounded="lg" p="4"><Stack gap="3"><Heading size="md">Automation tokens</Heading>
  <Text className="info-note automation-token-intro">Use scoped bearer tokens with the integration API. Tokens are shown once after creation.</Text>

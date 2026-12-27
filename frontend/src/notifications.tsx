@@ -2,11 +2,12 @@ import {displayDate,displayTimestamp} from "./dateFormat";
 import {createPortal} from "react-dom";
 import "./notifications.css";
 import CloseIcon from "./CloseIcon";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { apiRequest } from "./api";
 import { detectRunNotices, type ObservedRun, type RunStates } from "./runNotices";
 import {noticeStorageKey, noticeUser} from "./noticeStorage";
 import {useWorkspaceSession} from "./sessionContext";
+import {animateToast,placeToastHost} from "./toastPresentation";
 type Notice={text:string;type:string;time:number;read:boolean};
 function read():Notice[]{const key=noticeStorageKey("history",noticeUser());if(!key)return [];try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v.filter(n=>n&&typeof n.text==="string"&&Number.isFinite(n.time)).slice(0,200):[];}catch{return [];}}
 function save(n:Notice[]){const key=noticeStorageKey("history",noticeUser());if(!key)return;try{localStorage.setItem(key,JSON.stringify(n.slice(0,200)));}catch{/* Storage unavailable. */}window.dispatchEvent(new Event("cink-notices-changed"));}
@@ -63,7 +64,30 @@ export function NotificationHistory({menuItem=false,onMenuOpen,onMenuReturn}:{me
  const [menuPosition,setMenuPosition]=useState({top:70,left:12,maxHeight:500});
  const [toast,setToast]=useState<{text:string;type:string}|null>(null);
  const [leaving,setLeaving]=useState(false);
- useEffect(()=>{let timer:ReturnType<typeof setTimeout>;const receive=(e:Event)=>{setToast((e as CustomEvent).detail);setLeaving(false);clearTimeout(timer);timer=setTimeout(()=>{setLeaving(true);timer=setTimeout(()=>setToast(null),220)},6500)};window.addEventListener("cink-toast",receive);return()=>{clearTimeout(timer);window.removeEventListener("cink-toast",receive)}},[]);
+ const toastTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ const [toastHost]=useState(()=>document.createElement("div"));
+ const toastElement=useRef<HTMLDivElement>(null);
+ // Keep the portal container stable when native dialogs enter or leave the top layer.
+ // Changing the portal target remounts the toast and restarts its entrance animation.
+ useLayoutEffect(()=>{
+  const place=()=>placeToastHost(toastHost,document);
+  place();
+  const containsDialog=(node:Node)=>node instanceof Element&&(node.matches("dialog")||!!node.querySelector("dialog"));
+  const observer=new MutationObserver(records=>{
+   if(records.some(record=>record.type==="attributes"?record.target instanceof HTMLDialogElement:
+    [...record.addedNodes,...record.removedNodes].some(containsDialog)))place();
+  });
+  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["open"]});
+  return()=>{observer.disconnect();toastHost.remove()};
+ },[toastHost]);
+ useLayoutEffect(()=>{
+  const element=toastElement.current;
+  if(!toast||!element)return;
+  // Web Animations retain their timeline when the host moves between dialogs.
+  const animation=animateToast(element,leaving,window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  return()=>animation?.cancel();
+ },[toast,leaving]);
+ useEffect(()=>{const receive=(e:Event)=>{setToast((e as CustomEvent).detail);setLeaving(false);clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>{setLeaving(true);toastTimer.current=setTimeout(()=>setToast(null),220)},6500)};window.addEventListener("cink-toast",receive);return()=>{clearTimeout(toastTimer.current);window.removeEventListener("cink-toast",receive)}},[]);
  const wrap=useRef<HTMLDivElement>(null),button=useRef<HTMLButtonElement>(null);
  useEffect(()=>{const update=()=>setNotices(read());window.addEventListener("cink-notices-changed",update);window.addEventListener("storage",update);return()=>{window.removeEventListener("cink-notices-changed",update);window.removeEventListener("storage",update)}},[]);
  function closeNotices(restoreFocus=false){
@@ -81,10 +105,10 @@ export function NotificationHistory({menuItem=false,onMenuOpen,onMenuReturn}:{me
   return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",escape);window.removeEventListener("resize",resize)}
  },[open]);
  const unread=notices.filter(n=>!n.read).length;
- return <div ref={wrap} className="notice-anchor">{toast&&createPortal(<div className={"toast-item "+toast.type+(leaving?" leaving":"")} role={toast.type==="error"?"alert":"status"}>
- <span className="toast-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={toast.type==="error"?"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v6m0 3v.1":toast.type==="warning"?"M12 11v6m0-10v1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0":"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6"}/></svg></span>
- <span>{toast.text}</span><button aria-label="Dismiss message" onClick={()=>setToast(null)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
- </div>,document.querySelector("dialog[open]")||document.body)}<button ref={button} data-shortcut="notifications" id="notification-button" type="button" aria-label={`Notification history, ${unread} unread`} title="Notifications" aria-expanded={open} aria-controls="notification-menu" onClick={()=>{if(open){closeNotices(true);return}const rect=(menuItem?wrap.current?.closest(".header-tools")?.querySelector(".header-tools-trigger"):button.current)?.getBoundingClientRect();const width=Math.min(420,window.innerWidth-24);const top=Math.max(12,Math.min((rect?.bottom||62)+10,window.innerHeight-120));setMenuPosition({top,left:Math.max(12,Math.min(window.innerWidth-width-12,(rect?.right||width+12)-width)),maxHeight:Math.max(100,window.innerHeight-top-12)});setOpen(true);onMenuOpen?.()}}>
+ return <div ref={wrap} className="notice-anchor">{toast&&createPortal(<div ref={toastElement} className={"toast-item "+toast.type+(leaving?" leaving":"")} role={toast.type==="error"?"alert":"status"}>
+ <span className="toast-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={noticePaths[noticeKind(toast.type)]}/></svg></span>
+ <span>{toast.text}</span><button aria-label="Dismiss message" onClick={()=>{clearTimeout(toastTimer.current);setToast(null);setLeaving(false)}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+ </div>,toastHost)}<button ref={button} data-shortcut="notifications" id="notification-button" type="button" aria-label={`Notification history, ${unread} unread`} title="Notifications" aria-expanded={open} aria-controls="notification-menu" onClick={()=>{if(open){closeNotices(true);return}const rect=(menuItem?wrap.current?.closest(".header-tools")?.querySelector(".header-tools-trigger"):button.current)?.getBoundingClientRect();const width=Math.min(420,window.innerWidth-24);const top=Math.max(12,Math.min((rect?.bottom||62)+10,window.innerHeight-120));setMenuPosition({top,left:Math.max(12,Math.min(window.innerWidth-width-12,(rect?.right||width+12)-width)),maxHeight:Math.max(100,window.innerHeight-top-12)});setOpen(true);onMenuOpen?.()}}>
  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 10h18c0-2-3-3-3-10M9 21a3 3 0 0 0 6 0"/></svg>{menuItem&&<span>Notifications</span>}{!!unread&&<span className="notice-count">{unread>99?"99+":unread}</span>}</button>
  {open&&createPortal(<section id="notification-menu" className="notice-menu react-notice" style={{position:"fixed",top:menuPosition.top,left:menuPosition.left,right:"auto",maxHeight:menuPosition.maxHeight} as CSSProperties} aria-label="Notification history"><header><div><h2>Notifications</h2><small>Recent messages from Cink Stor</small></div><button ref={closeRef} aria-label="Close notifications" onClick={()=>closeNotices(true)}><CloseIcon/></button></header>
  <div className="notice-tools"><button disabled={!unread} onClick={()=>save(notices.map(n=>({...n,read:true})))}>Mark all read</button><button disabled={!notices.length} onClick={()=>{save([])}}>Clear history</button></div>

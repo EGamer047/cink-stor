@@ -50,7 +50,7 @@ export function Integration({provider,config,onSaved}:{provider:Provider;config:
  const info=integrations[provider];
  const privateTarget=provider==="ntfy"||provider==="pushover"||provider==="sns";
  const [enabled,setEnabled]=useState(!!config.enabled),[target,setTarget]=useState(privateTarget?"":config.target||""),
-  [url,setUrl]=useState(config.url||""),[token,setToken]=useState(""),[message,setMessage]=useState("");
+  [url,setUrl]=useState(config.url||""),[token,setToken]=useState("");
  const [host,setHost]=useState(config.smtp_host||""),[port,setPort]=useState(config.smtp_port||587),
   [username,setUsername]=useState(config.smtp_username||""),[from,setFrom]=useState(config.smtp_from||"");
  const [accessKey,setAccessKey]=useState("");
@@ -59,8 +59,8 @@ export function Integration({provider,config,onSaved}:{provider:Provider;config:
  async function act(test:boolean) {
   try{await waitForOperation(()=>apiRequest("settings/notifications/"+provider+(test?"/test":""),test?"POST":"PUT",
    test?{}:{enabled,target,url,token,access_key:accessKey,smtp_host:host,smtp_port:port,smtp_username:username,smtp_from:from}));
-   setMessage("");notify(test?"Test notification sent.":"Integration saved.");if(!test)onSaved()
-  }catch(e){setMessage((e as Error).message)}
+   notify(test?"Test notification sent.":"Integration saved.");if(!test)onSaved()
+  }catch(e){notify((e as Error).message,"error")}
  }
  const targetLabel=provider==="telegram"?"Chat ID":provider==="ntfy"?"Topic":provider==="pushover"?"User or group key":provider==="sns"?"SNS topic ARN":"Recipient email";
  const hasTarget=["telegram","ntfy","pushover","email","sns"].includes(provider);
@@ -86,7 +86,7 @@ export function Integration({provider,config,onSaved}:{provider:Provider;config:
  <label>From address<Input type="email" value={from} onChange={e=>setFrom(e.target.value)}/></label></>}
  <PasswordField label={config.configured?"Secret · leave blank to keep":secretLabel} value={token} set={setToken} required={false} autoComplete="new-password"/>
  <Flex gap="2" wrap="wrap"><Button type="submit" className="primary">Save integration</Button><Button type="button" variant="outline" disabled={!config.configured} onClick={()=>void act(true)}>Send test</Button></Flex>
- {message&&<Text role="status">{message}</Text>}</Stack></Box>;
+ </Stack></Box>;
 }
 export function NotificationControls({data,onSaved}:{data:{notifications?:Record<string,Config>;notification_types?:string[]};onSaved:()=>void}) {
  return <Stack className="notification-controls" gap="4"><Text className="info-note">Connect services and choose which sync events to send.</Text><Heading size="md">Integration configuration</Heading><Text className="info-note integration-help">Save each integration before sending a test message.</Text>

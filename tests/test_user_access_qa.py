@@ -9,6 +9,20 @@ from app.database import connect, initialize
 class UserAccessQA(unittest.TestCase):
     setUp = foundation.Foundation.setUp
 
+    def test_admin_created_temporary_password_requires_strong_replacement(self):
+        with foundation.server() as admin, requests.Session() as client:
+            client.trust_env = False
+            client.headers["X-Cink-Request"] = "1"
+            self.assertEqual(admin("POST", "/api/users", json={"username": "short-user", "password": "12345"}).status_code, 400)
+            user = admin("POST", "/api/users", json={"username": "short-user", "password": "123456"})
+            user.raise_for_status()
+            self.assertTrue(user.json()["must_change"])
+            base = user.url.removesuffix("/api/users")
+            client.post(base + "/api/auth/login", json={"username": "short-user", "password": "123456"}).raise_for_status()
+            self.assertEqual(client.get(base + "/api/jobs").status_code, 403)
+            self.assertEqual(client.post(base + "/api/auth/password", json={"username": "short-user", "current_password": "123456", "password": "654321"}).status_code, 400)
+            client.post(base + "/api/auth/password", json={"username": "short-user", "current_password": "123456", "password": "replacement-password-123"}).raise_for_status()
+
     def test_failed_password_count_survives_successful_login(self):
         with foundation.server() as admin, requests.Session() as client:
             client.trust_env = False

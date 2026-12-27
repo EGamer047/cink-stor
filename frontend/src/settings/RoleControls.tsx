@@ -46,7 +46,7 @@ export function RoleControls() {
  async function remove(){
   if(!deleting)return;setBusy(true);setError("");
   try{await apiRequest("security/roles/"+encodeURIComponent(deleting.id),"DELETE");setDeleting(null);setNotice("Role deleted.");await load()}
-  catch(e){const message=(e as Error).message;setError(message);notify(message,"warning")}finally{setBusy(false)}
+  catch(e){notify((e as Error).message,"warning")}finally{setBusy(false)}
  }
  const permissionGroups=[
   {name:"Application areas",items:data?.permissions.filter(p=>!p.id.startsWith("settings."))||[]},
@@ -80,6 +80,6 @@ export function RoleControls() {
     {error&&<p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy?"Saving…":"Save role"}</button></footer>
    </form>
   </Modal>}
-  {deleting&&<Modal title="Delete role?" onClose={()=>{if(!busy){setDeleting(null);setError("")}}}><p>Delete {deleting.name}? Roles assigned to users cannot be deleted.</p>{error&&<p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={()=>{setDeleting(null);setError("")}}>Cancel</button><button type="button" className="danger" disabled={busy} onClick={()=>void remove()}>Delete role</button></footer></Modal>}
+  {deleting&&<Modal title="Delete role?" onClose={()=>{if(!busy){setDeleting(null);setError("")}}}><p>Delete {deleting.name}? Roles assigned to users cannot be deleted.</p><footer><button type="button" disabled={busy} onClick={()=>{setDeleting(null);setError("")}}>Cancel</button><button type="button" className="danger" disabled={busy} onClick={()=>void remove()}>Delete role</button></footer></Modal>}
  </section>;
 }
