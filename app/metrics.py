@@ -32,6 +32,16 @@ def container_memory():
     return working, current, file_cache
 
 
+def memory_breakdown():
+    """Expose reclaimable cache separately from application allocations."""
+    try:
+        stats = dict(line.split() for line in Path("/sys/fs/cgroup/memory.stat").read_text().splitlines())
+        return {key: int(stats[key]) if key in stats else None
+                for key in ("anon", "active_file", "inactive_file", "slab_reclaimable", "slab_unreclaimable")}
+    except (OSError, ValueError):
+        return {}
+
+
 def windows_memory():
     import ctypes
     from ctypes import wintypes
@@ -106,6 +116,7 @@ def sample():
             receive = max(0, (rx - previous[2]) / elapsed)
             transmit = max(0, (tx - previous[3]) / elapsed)
     return {"scope": scope, "cpu_percent": cpu_pct, "cpu_cores": cores, "memory_bytes": memory,
+            "memory_breakdown": memory_breakdown() if scope == "container" else {},
             "memory_limit": limit, "memory_raw_bytes": raw_memory,
             "memory_file_cache_bytes": file_cache, "process_memory_bytes": process_memory,
             "network_received_per_second": receive,

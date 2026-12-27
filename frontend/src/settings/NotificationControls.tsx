@@ -29,25 +29,55 @@ function DeliveryHistory(){
  {!loading&&!error&&total>0&&<Pagination size={size} page={page} total={total} onSize={n=>{setSize(n);setPage(0)}} onPage={setPage}/>}
  </Box>
 }
-type Config={enabled?:boolean;configured?:boolean;target?:string;url?:string};
-function Integration({provider,config,onSaved}:{provider:"telegram"|"gotify";config:Config;onSaved:()=>void}) {
- const [enabled,setEnabled]=useState(!!config.enabled),[target,setTarget]=useState(config.target||""),[url,setUrl]=useState(config.url||""),[token,setToken]=useState(""),[message,setMessage]=useState("");
- useEffect(()=>{setEnabled(!!config.enabled);setTarget(config.target||"");setUrl(config.url||"");setToken("")},[config]);
+type Config={enabled?:boolean;configured?:boolean;target?:string;url?:string;
+ smtp_host?:string;smtp_port?:number;smtp_username?:string;smtp_from?:string};
+const integrations={
+ telegram:{name:"Telegram",guide:"https://core.telegram.org/bots/tutorial",help:"Create a bot with BotFather and enter its chat ID."},
+ gotify:{name:"Gotify",guide:"https://gotify.net/docs/pushmsg",help:"Enter your Gotify server and application token."},
+ discord:{name:"Discord",guide:"https://discord.com/developers/docs/resources/webhook",help:"Create a channel webhook and paste its URL as the secret."},
+ slack:{name:"Slack",guide:"https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/",help:"Create an incoming webhook and paste its URL as the secret."},
+ teams:{name:"Microsoft Teams",guide:"https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/connectors-using",help:"Create a Teams Workflow webhook and paste its URL as the secret."},
+ ntfy:{name:"ntfy",guide:"https://docs.ntfy.sh/publish/",help:"Enter a topic and optionally your self-hosted server and access token."},
+ pushover:{name:"Pushover",guide:"https://pushover.net/api",help:"Enter your user or group key and application token."},
+ email:{name:"Email (SMTP)",guide:"https://docs.python.org/3/library/smtplib.html",help:"Enter an authenticated SMTP server. TLS is required."},
+} as const;
+type Provider=keyof typeof integrations;
+function Integration({provider,config,onSaved}:{provider:Provider;config:Config;onSaved:()=>void}) {
+ const info=integrations[provider];
+ const [enabled,setEnabled]=useState(!!config.enabled),[target,setTarget]=useState(config.target||""),
+  [url,setUrl]=useState(config.url||""),[token,setToken]=useState(""),[message,setMessage]=useState("");
+ const [host,setHost]=useState(config.smtp_host||""),[port,setPort]=useState(config.smtp_port||587),
+  [username,setUsername]=useState(config.smtp_username||""),[from,setFrom]=useState(config.smtp_from||"");
+ useEffect(()=>{setEnabled(!!config.enabled);setTarget(config.target||"");setUrl(config.url||"");setToken("");
+  setHost(config.smtp_host||"");setPort(config.smtp_port||587);setUsername(config.smtp_username||"");setFrom(config.smtp_from||"")},[config]);
  async function act(test:boolean) {
-  try{await waitForOperation(()=>apiRequest("settings/notifications/"+provider+(test?"/test":""),test?"POST":"PUT",test?{}:{enabled,target,url,token}));setMessage("");notify(test?"Test notification sent.":"Integration saved.");if(!test)onSaved()}catch(e){setMessage((e as Error).message)}
+  try{await waitForOperation(()=>apiRequest("settings/notifications/"+provider+(test?"/test":""),test?"POST":"PUT",
+   test?{}:{enabled,target,url,token,smtp_host:host,smtp_port:port,smtp_username:username,smtp_from:from}));
+   setMessage("");notify(test?"Test notification sent.":"Integration saved.");if(!test)onSaved()
+  }catch(e){setMessage((e as Error).message)}
  }
+ const targetLabel=provider==="telegram"?"Chat ID":provider==="ntfy"?"Topic":provider==="pushover"?"User or group key":"Recipient email";
+ const hasTarget=["telegram","ntfy","pushover","email"].includes(provider);
+ const secretLabel=["discord","slack","teams"].includes(provider)?"Webhook URL":provider==="email"?"SMTP password":
+  provider==="ntfy"?"Access token (optional)":"Token";
  return <Box as="form" className="box notice-form" onSubmit={e=>{e.preventDefault();void act(false)}}><Stack gap="3">
- <Flex justify="space-between"><Heading size="md">{provider==="telegram"?"Telegram":"Gotify"}</Heading><Text color="fg.muted">{config.configured?"Token saved":"Not configured"}</Text></Flex>
+ <Flex justify="space-between"><Heading size="md">{info.name}</Heading><Text color="fg.muted">{config.configured?"Configured":"Not configured"}</Text></Flex>
+ <Text>{info.help} <a href={info.guide} target="_blank" rel="noopener noreferrer">Setup guide ↗</a></Text>
  <Switch checked={enabled} onChange={setEnabled}>Enable integration</Switch>
- <Text>{provider==="telegram"?"Create a bot with BotFather, start a chat with it, and enter the bot token and destination chat ID.":"Create an application in Gotify and copy its application token."} <a href={provider==="telegram"?"https://core.telegram.org/bots/tutorial":"https://gotify.net/docs/pushmsg"} target="_blank" rel="noopener noreferrer">{provider==="telegram"?"Telegram":"Gotify"} setup guide ↗</a></Text>
- {provider==="telegram"?<label>Chat ID<Input value={target} onChange={e=>setTarget(e.target.value)} placeholder="e.g. 123456789"/></label>:<label>Server URL<Input type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://gotify.example.com"/></label>}
- <PasswordField label={config.configured?"Token · leave blank to keep":provider==="telegram"?"Bot token":"Application token"} value={token} set={setToken} required={false} autoComplete="new-password"/>
+ {hasTarget&&<label>{targetLabel}<Input value={target} onChange={e=>setTarget(e.target.value)}/></label>}
+ {(provider==="gotify"||provider==="ntfy")&&<label>Server URL{provider==="ntfy"?" (optional)":""}<Input type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder={provider==="ntfy"?"https://ntfy.sh":"https://gotify.example.com"}/></label>}
+ {provider==="email"&&<>
+ <label>SMTP host<Input value={host} onChange={e=>setHost(e.target.value)}/></label>
+ <label>SMTP port<Input type="number" min={1} max={65535} value={port} onChange={e=>setPort(Number(e.target.value))}/></label>
+ <label>SMTP username<Input value={username} onChange={e=>setUsername(e.target.value)}/></label>
+ <label>From address<Input type="email" value={from} onChange={e=>setFrom(e.target.value)}/></label></>}
+ <PasswordField label={config.configured?"Secret · leave blank to keep":secretLabel} value={token} set={setToken} required={false} autoComplete="new-password"/>
  <Flex gap="2" wrap="wrap"><Button type="submit" className="primary">Save integration</Button><Button type="button" variant="outline" disabled={!config.configured} onClick={()=>void act(true)}>Send test</Button></Flex>
  {message&&<Text role="status">{message}</Text>}</Stack></Box>;
 }
 export function NotificationControls({data,onSaved}:{data:{notifications?:Record<string,Config>;notification_types?:string[]};onSaved:()=>void}) {
  return <Stack className="notification-controls" gap="4"><Text className="info-note">Connect services and choose which sync events to send.</Text><Heading size="md">Integration configuration</Heading><Text className="info-note integration-help">Save each integration before sending a test message.</Text>
- {(["telegram","gotify"] as const).map(p=><Integration key={p} provider={p} config={data.notifications?.[p]||{}} onSaved={onSaved}/>)}
+ {(Object.keys(integrations) as Provider[]).map(p=><Integration key={p} provider={p} config={data.notifications?.[p]||{}} onSaved={onSaved}/>)}
  <Heading size="md" className="notification-types-heading">Notification types</Heading><Text className="info-note events-help">Selected events are sent to every enabled integration.</Text>
  <Box className="notification-types-card" borderWidth="1px" rounded="lg" p="4"><NoticeTypes initial={data.notification_types||EMPTY_TYPES} onSaved={onSaved}/></Box><DeliveryHistory/></Stack>;
 }

@@ -45,6 +45,7 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from .config import load_config, credential_key
 from . import storage
+from .path_index import PathIndex
 from . import mirror_guard
 from . import dashboard, metrics, log_retention, avatars
 from . import backups, backup_crypto
@@ -56,7 +57,7 @@ from . import security_audit
 from . import ui_rollout
 from . import operations_insights
 from . import automation
-from . import notice_delivery
+from . import notice_delivery, notification_providers
 from . import shortcuts
 from . import access_feature, job_access, resource_access
 from .auth_routes import COOKIE, owner_state, router as auth_router, Reauthenticate, throttle, clear_attempts, check_code
@@ -1137,18 +1138,9 @@ def valid_service_url(value, https_only=False):
     except ValueError:
         return False
 
-def send_notice(provider,config,message):
-    if not config.get("token") or (provider == "telegram" and not config.get("target")):
-        raise ValueError("Complete the notification configuration first")
-    if provider == "gotify" and not valid_service_url(config.get("url", "")):
-        raise ValueError("Invalid notification server")
-    if provider=='telegram':
-        response=requests.post('https://api.telegram.org/bot'+config['token']+'/sendMessage',json={'chat_id':config['target'],'text':message},timeout=10,allow_redirects=False)
-    else:
-        response=requests.post(config['url'].rstrip('/')+'/message',headers={'X-Gotify-Key':config['token']},json={'title':'Cink Stor','message':message},timeout=10,allow_redirects=False)
-    if not 200 <= response.status_code < 300: raise ValueError('Notification delivery failed')
-    if provider == 'telegram' and response.json().get('ok') is False:
-        raise ValueError('Telegram rejected the notification')
+def send_notice(provider, config, message):
+    notification_providers.send(provider, config, message)
+
 
 def format_run_notice(name,status,run):
     summary=json.loads(run['summary']) if run else {}
@@ -1221,7 +1213,7 @@ def notify_run(jid,status,rid=None):
         name=row['name'] if row else 'Sync job'
         message=format_run_notice(name,status,run)
         for provider,config in notification_config().items():
-            if provider in ('telegram','gotify') and config.get('enabled'):
+            if provider in notification_providers.PROVIDERS and config.get('enabled'):
                 if not notice_delivery.deliver(provider, config, message, status, jid, send_notice, db):
                     event('error',provider+' notification delivery failed')
     except Exception: event('error','Notification configuration could not be read')
@@ -1259,7 +1251,7 @@ def _run_job(jid, analyze, retry_path, cancel):
                   (rid, jid, start, None, "running", json.dumps(counts), ""))
     remote = None
     counts.update(removed=0, planned_removals=0, planned_folders=0, created_folders=0)
-    seen = set()
+    seen = None
     acquired = False
     status = "error"
     try:
@@ -1275,6 +1267,8 @@ def _run_job(jid, analyze, retry_path, cancel):
         j=dict(j)
         j["file_rules"] = json.loads(j["file_rules"])
         j["bandwidth"] = json.loads(j["bandwidth"])
+        if j["delete_extras"]:
+            seen = PathIndex()
         validate_job(Job(**{k:v for k,v in j.items() if k != "schedule_ui"}))
         if j["sync_mode"] == "two_way":
             two_way.sync(__import__(__name__, fromlist=[""]), j, analyze, retry_path, cancel, progress, counts, logs)
@@ -1562,34 +1556,45 @@ def _run_job(jid, analyze, retry_path, cancel):
                         while pending:
                             pending.popleft().result()
             if j["delete_extras"] and not retry_path and not cancel.is_set() and not counts["errors"]:
-                plan = list(storage.candidates(root, j, seen, cancel, source=localroot, allow_colon=webdav_colons,
-                    file_filter=lambda rel, info: file_rules.matches_rules(rules, rel, info.st_size, info.st_mtime, rules_now)))
-                counts["planned_removals"] = len(plan)
-                if mirror_guard.empty_source_blocked(source_files, len(plan)):
-                    warning = "Mirror source has no eligible files. No files were removed."
-                    logs.append(warning)
-                    if not analyze:
-                        raise ValueError(warning)
-                if mirror_guard.blocked(len(plan)):
-                    warning = (f"Mirror removal limit exceeded ({len(plan)} planned, "
-                               f"limit {mirror_guard.limit()}). No files were removed.")
-                    logs.append(warning)
-                    if not analyze:
-                        raise ValueError(warning)
-                for rel, snapshot in plan:
+                # Spool the complete removal plan before applying safety guards.
+                with tempfile.TemporaryFile(mode="w+t", encoding="utf8") as removal_plan:
+                    for rel, snapshot in storage.candidates(root, j, seen, cancel, source=localroot,
+                            allow_colon=webdav_colons,
+                            file_filter=lambda rel, info: file_rules.matches_rules(
+                                rules, rel, info.st_size, info.st_mtime, rules_now)):
+                        removal_plan.write(json.dumps([rel, snapshot]) + "\n")
+                        counts["planned_removals"] += 1
+                    removals = counts["planned_removals"]
                     if cancel.is_set():
-                        break
-                    if analyze:
-                        progress.decision(rel, "remove", "Destination-only file in Mirror mode.")
-                        logs.append(f"Would remove: {rel}")
-                        continue
-                    if localroot and contained(localroot, rel, False).exists():
-                        raise ValueError("Source changed since listing")
-                    storage.archive(root, rid, rel, snapshot, allow_colon=webdav_colons)
-                    counts["removed"] += 1
-                    logs.append(f"Removed: {rel} → .cink-trash/{rid}/{rel}")
-                    with db() as c:
-                        c.execute("DELETE FROM state WHERE job_id=? AND path=?", (jid,rel))
+                        raise InterruptedError()
+                    if mirror_guard.empty_source_blocked(source_files, removals):
+                        warning = "Mirror source has no eligible files. No files were removed."
+                        logs.append(warning)
+                        if not analyze:
+                            raise ValueError(warning)
+                    if mirror_guard.blocked(removals):
+                        warning = (f"Mirror removal limit exceeded ({removals} planned, "
+                                   f"limit {mirror_guard.limit()}). No files were removed.")
+                        logs.append(warning)
+                        if not analyze:
+                            raise ValueError(warning)
+                    removal_plan.seek(0)
+                    for line in removal_plan:
+                        if cancel.is_set():
+                            break
+                        rel, snapshot = json.loads(line)
+                        snapshot = tuple(snapshot)
+                        if analyze:
+                            progress.decision(rel, "remove", "Destination-only file in Mirror mode.")
+                            logs.append(f"Would remove: {rel}")
+                            continue
+                        if localroot and contained(localroot, rel, False).exists():
+                            raise ValueError("Source changed since listing")
+                        storage.archive(root, rid, rel, snapshot, allow_colon=webdav_colons)
+                        counts["removed"] += 1
+                        logs.append(f"Removed: {rel} → .cink-trash/{rid}/{rel}")
+                        with db() as c:
+                            c.execute("DELETE FROM state WHERE job_id=? AND path=?", (jid,rel))
             elif j["delete_extras"] and not retry_path:
                 logs.append("Skipped removals because the run did not finish cleanly.")
         status='cancelled' if cancel.is_set() else ('error' if counts['errors'] else 'analyzed' if analyze else 'success')
@@ -1603,6 +1608,11 @@ def _run_job(jid, analyze, retry_path, cancel):
                     else 'Operation failed. Check paths, permissions and connection settings.')
     except Exception as e: status='error'; counts['errors']+=1; logs.append('Operation failed. Check paths, permissions and connection settings.')
     finally:
+        if seen is not None:
+            try:
+                seen.close()
+            except OSError:
+                logs.append("Temporary mirror index cleanup failed.")
         if acquired:
             SYNC_QUEUE.release()
         if remote:
@@ -2515,8 +2525,10 @@ def settings(request: Request):
             'profile':preference('profile' if user["id"] == 1 else f'profile:{user["id"]}',
                                  {'display_name':'Owner' if user["id"] == 1 else user["username"],'email':''}),
             'notification_types':preference('notification_types',DEFAULT_NOTICE_TYPES),
-            'notifications':{k:{'enabled':v.get('enabled',False),'configured':bool(v.get('token')),
-                'target':v.get('target',''),'url':v.get('url','')} for k,v in notices.items()},
+            'notifications':{k:{'enabled':v.get('enabled',False),'configured':notification_providers.configured(k, v),
+                'target':v.get('target',''),'url':v.get('url',''), 'smtp_host':v.get('smtp_host',''),
+                'smtp_port':v.get('smtp_port',587),'smtp_username':v.get('smtp_username',''),
+                'smtp_from':v.get('smtp_from','')} for k,v in notices.items()},
             'version':app.version}
 
 
@@ -2648,20 +2660,23 @@ def save_user_theme(data: UserTheme, request: Request):
     return {'status':'saved'}
 
 @app.put('/api/settings/notifications/{provider}')
-def notice_settings(provider:str,data:NoticeSettings):
-    if provider not in ('telegram','gotify'): raise HTTPException(404,'Unknown integration')
+def notice_settings(provider: str, data: NoticeSettings):
+    if provider not in notification_providers.PROVIDERS:
+        raise HTTPException(404, 'Unknown integration')
     with NOTICE_LOCK:
-        configs=notification_config()
-        config=data.model_dump()
-        if not config['token']: config['token']=configs.get(provider,{}).get('token','')
-        if provider == 'gotify' and config['url'] and not valid_service_url(config['url']):
-            raise HTTPException(400, 'Enter a server URL without credentials, query or fragment')
-        if config['enabled'] and (not config['token'] or (provider=='telegram' and not config['target']) or (provider=='gotify' and not valid_service_url(config['url']))):
-            raise HTTPException(400,'Complete the integration details first')
-        configs[provider]=config
-        save_preference('notifications',CIPHER.encrypt(json.dumps(configs).encode()).decode())
-    event('info',provider+' settings updated')
-    return {'status':'saved'}
+        configs = notification_config()
+        config = data.model_dump()
+        if not config['token']:
+            config['token'] = configs.get(provider, {}).get('token', '')
+        try:
+            notification_providers.validate(provider, config)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        configs[provider] = config
+        save_preference('notifications', CIPHER.encrypt(json.dumps(configs).encode()).decode())
+    event('info', provider + ' settings updated')
+    return {'status': 'saved'}
+
 
 @app.put('/api/settings/notification-types')
 def notice_types(data:NoticeTypes):
@@ -2671,7 +2686,7 @@ def notice_types(data:NoticeTypes):
 
 @app.post('/api/settings/notifications/{provider}/test')
 def test_notice(provider:str):
-    if provider not in ('telegram','gotify'): raise HTTPException(404,'Unknown integration')
+    if provider not in notification_providers.PROVIDERS: raise HTTPException(404,'Unknown integration')
     config=notification_config().get(provider,{})
     try: send_notice(provider,config,'Cink Stor notification test')
     except Exception: raise HTTPException(400,'Notification delivery failed. Check the saved configuration.')
@@ -2873,7 +2888,7 @@ def notify_backup(status, trigger, archive=None):
         else:
             lines.append("🔴 Check backup folder permissions and available space.")
         for provider, config in notification_config().items():
-            if provider in ("telegram", "gotify") and config.get("enabled"):
+            if provider in notification_providers.PROVIDERS and config.get("enabled"):
                 if not notice_delivery.deliver(provider, config, "\n".join(lines), status, None, send_notice, db):
                     event("error", provider + " backup notification delivery failed")
     except Exception:

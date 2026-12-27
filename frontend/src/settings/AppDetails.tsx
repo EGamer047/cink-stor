@@ -30,7 +30,7 @@ function DiagnosticsCard(){
  {error&&<Text role="alert">{error}</Text>}
  </Card>
 }
-type Metrics={cpu_percent?:number|null;cpu_cores?:number;memory_bytes?:number|null;memory_limit?:number|null;memory_raw_bytes?:number|null;memory_file_cache_bytes?:number|null;process_memory_bytes?:number|null;network_received_per_second?:number|null;network_sent_per_second?:number|null;platform?:string;architecture?:string;python?:string;uptime_seconds?:number};
+type Metrics={cpu_percent?:number|null;cpu_cores?:number;memory_bytes?:number|null;memory_limit?:number|null;memory_raw_bytes?:number|null;memory_file_cache_bytes?:number|null;process_memory_bytes?:number|null;memory_breakdown?:Record<string,number|null>;network_received_per_second?:number|null;network_sent_per_second?:number|null;platform?:string;architecture?:string;python?:string;uptime_seconds?:number};
 function bytes(n:number|null|undefined){if(n==null)return "Unavailable";const units=["B","KiB","MiB","GiB","TiB"];let i=0;while(n>=1024&&i<units.length-1){n/=1024;i++}return n.toFixed(i?1:0)+" "+units[i]}
 const metricIcons:Record<string,string>={
  CPU:"M7 7h10v10H7zM9 2v5m6-5v5M9 17v5m6-5v5M2 9h5m-5 6h5m10-6h5m-5 6h5",
@@ -83,6 +83,9 @@ export function AppDetails() {
  ].map(([label,value])=><Box className="settings-resource-card" style={{"--metric-color":metricColors[label]} as React.CSSProperties} borderWidth="1px" rounded="lg" p="3" key={label}><Text color="fg.muted" fontSize="sm">{label}</Text><Flex align="center" gap="3"><span className="settings-metric-icon" style={{color:metricColors[label]}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d={metricIcons[label]}/></svg></span><Text fontSize="xl" fontWeight="bold">{value}</Text></Flex>
  <Text color="fg.muted" fontSize="xs">{label==="CPU"?String(metrics.cpu_cores??"—")+" available cores":label==="Memory"?(metrics.memory_limit?"of "+bytes(metrics.memory_limit):"Working set"):""}</Text></Box>)}</Box>
  {metrics.memory_raw_bytes!=null&&<Text fontSize="sm" color="fg.muted">Container total {bytes(metrics.memory_raw_bytes)} · File cache {bytes(metrics.memory_file_cache_bytes)} · Process RSS {bytes(metrics.process_memory_bytes)}</Text>}
+ {metrics.memory_breakdown?.inactive_file!=null&&<Text fontSize="sm" color="fg.muted">
+ Anonymous {bytes(metrics.memory_breakdown.anon)} · Inactive file cache {bytes(metrics.memory_breakdown.inactive_file)} · Reclaimable slab {bytes(metrics.memory_breakdown.slab_reclaimable)}. Container working set excludes inactive file cache.
+ </Text>}
  <Text color="fg.muted">{metrics.platform} · {metrics.architecture} · Python {metrics.python} · Uptime {Math.floor((metrics.uptime_seconds||0)/3600)}h {Math.floor((metrics.uptime_seconds||0)/60)%60}m</Text>
  {details.disk&&<Text>Data disk {bytes(details.disk.used)} used of {bytes(details.disk.total)}</Text>}</Card>
  <UpdatesCard/>

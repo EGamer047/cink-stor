@@ -145,6 +145,7 @@ export function WorkspaceShell({children,enabledPages=[]}:{children:ReactNode;en
   });
  }
  const current=location.pathname.split("/")[2]||"dashboard";
+ useEffect(()=>{setOpen(false)},[current]);
  useEffect(()=>{const t=setInterval(()=>setClock(new Date()),1000);const sync=()=>setTheme(localStorage.getItem("theme")||"dark");window.addEventListener("cink-theme-change",sync);return()=>{clearInterval(t);window.removeEventListener("cink-theme-change",sync)}},[]);
  useEffect(()=>{
   const media=matchMedia("(max-width:870px)");
