@@ -610,8 +610,8 @@ try {
   // Exercise update states without contacting the public registry.
   await evaluate(`(()=>{window.cinkOriginalFetch=window.fetch;window.cinkUpdateResponse={installed:"1.0.7.8.1",latest:"1.0.7.9",update_available:true,image:"ghcr.io/egamer047/cink@sha256:"+"a".repeat(64)};window.fetch=(url,options)=>String(url).includes("/settings/check-updates")?Promise.resolve(new Response(JSON.stringify(window.cinkUpdateResponse),{status:200,headers:{"Content-Type":"application/json"}})):window.cinkOriginalFetch(url,options)})()`);
   await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Check for updates').click()");
-  await wait(()=>evaluate("document.querySelector('.app-details-cards')?.textContent.includes('Verified release image')"));
-  assert.ok(await evaluate("document.querySelector('.app-details-cards').textContent.includes('ghcr.io/egamer047/cink:latest')"));
+  await wait(()=>evaluate("document.querySelector('.app-details-cards')?.textContent.includes('Update available')"));
+  assert.ok(await evaluate("document.querySelector('.app-details-cards').textContent.includes('Update the container through your Docker manager')"));
   await evaluate("window.cinkUpdateResponse={installed:'1.0.7.8.1',latest:'1.0.7.8.1',update_available:false,image:null};[...document.querySelectorAll('button')].find(b=>b.textContent==='Check for updates').click()");
   await wait(()=>evaluate("document.querySelector('.app-details-cards')?.textContent.includes('No newer release available')"));
   await evaluate("window.fetch=window.cinkOriginalFetch;delete window.cinkOriginalFetch;delete window.cinkUpdateResponse");
