@@ -25,7 +25,12 @@ function FileProgress({value,moving,label}:{value:number|undefined;moving:boolea
  const percent=Math.max(0,Math.min(100,Number.isFinite(value)?value!:0));
  return <div className={"transfer-bar"+(moving?" moving":"")} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value===undefined?undefined:Math.round(percent)}><span style={{width:(value===undefined?100:percent)+"%"}}/></div>;
 }
-function TransferCard({transfer:t}:{transfer:Props}){
+function MetricCard({label,value}:{label:string;value:string}){
+ const lower=label.toLowerCase();
+ const kind=lower.includes("speed")?"speed":lower.includes("size")?"size":lower.includes("time")||lower==="elapsed"?"clock":"file";
+ return <span className="fm-metric-card" data-metric={kind}><Icon name={kind}/><small className="fm-metric-label">{label}</small><b>{value}</b></span>;
+}
+function TransferCard({transfer:t,onDismiss}:{transfer:Props;onDismiss:()=>void}){
  const samples=Array.isArray(t.speed_samples)?t.speed_samples as number[]:typeof t.speed_samples==="string"?[]:[];
  const history=[...Array(Math.max(0,60-samples.length)).fill(0),...samples.slice(-60)];
  const names=Array.isArray(t.source_names)?t.source_names as string[]:[];
@@ -33,10 +38,10 @@ function TransferCard({transfer:t}:{transfer:Props}){
  const running=t.status==="running",percent=t.percent==null?null:Number(t.percent);
  const speed=samples.slice(-5).reduce((a,b)=>a+b,0)/Math.max(1,Math.min(5,Math.ceil(Number(t.elapsed||0))));
  const metrics:[string,string][]=t.action==="delete"?[["Selected items",String(t.files_done||0)+" / "+String(t.files||0)],["Elapsed",duration(t.elapsed)]]:[["Processing speed",bytes(speed)+"/s"],["Files",String(t.files_done||0)+" / "+String(t.files||0)],["Total size",bytes(Number(t.bytes_total||0))+(t.unknown_sizes?" + unknown":"")],["Elapsed",duration(t.elapsed)],["Time remaining",duration(t.remaining)]];
- return <details className="fm-activity-card" open={running||undefined}><summary><span className="fm-activity-icon"><Icon name={t.action==="delete"?"delete":t.action==="move"?"up":"file"}/></span><span className="fm-activity-title"><b>{t.action==="delete"?"Delete · ":""}{title}</b><small role={running?"status":undefined}>{String(running?t.phase:t.status==="success"?"Completed":"Failed")}</small></span><strong>{t.action==="delete"&&running&&Number(t.files)<=1?"Working…":percent==null?"—":Math.round(percent)+"%"}</strong></summary>
- <div className="fm-activity-body"><FileProgress label="Operation progress" moving={running} value={t.action==="delete"&&running&&Number(t.files)<=1?undefined:percent??0}/><div className="fm-activity-metrics">{metrics.map(([label,value])=><span key={label}><svg className="fm-metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d={label.includes("speed")?"M3 18a9 9 0 1 1 18 0M12 14l5-6":label.includes("time")||label==="Elapsed"?"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 5v5l4 3":label.includes("size")?"M4 6h16v12H4zM8 10h8":"M6 3h9l4 4v14H6z"}/></svg>{label}<b>{value}</b></span>)}</div>
+ return <details className="fm-activity-card" open={running||undefined}><summary><span className="fm-activity-icon"><Icon name={t.action==="delete"?"delete":t.action==="move"?"up":"file"}/></span><span className="fm-activity-title"><b>{t.action==="delete"?"Delete · ":""}{title}</b><small role={running?"status":undefined}>{String(running?t.phase:t.status==="success"?"Completed":t.status==="cancelled"?"Cancelled":"Failed")}</small></span><strong>{t.action==="delete"&&running&&Number(t.files)<=1?"Working…":percent==null?"—":Math.round(percent)+"%"}</strong>{t.status==="error"&&<button type="button" className="fm-transfer-dismiss" aria-label={"Dismiss failed transfer: "+title} title="Dismiss failed transfer" onClick={e=>{e.preventDefault();e.stopPropagation();onDismiss()}}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>}</summary>
+ <div className="fm-activity-body"><FileProgress label="Operation progress" moving={running} value={t.action==="delete"&&running&&Number(t.files)<=1?undefined:percent??0}/><div className="fm-activity-metrics">{metrics.map(([label,value])=><MetricCard key={label} label={label} value={value}/>)}</div>
  {t.action!=="delete"&&<>
- <RunSpeedGraph samples={history}/></>}{t.action==="delete"&&running&&t.current&&<small>{String(t.current)}</small>}{t.error&&<p className="fm-result-bad">{String(t.error)}</p>}</div></details>;
+ <RunSpeedGraph samples={history}/></>}{t.action==="delete"&&running&&t.current&&<small>{String(t.current)}</small>}{t.error&&<div className="fm-result-bad" role="status"><Icon name="info"/><span>{String(t.error)}</span></div>}</div></details>;
 }
 function permissions(value:unknown){
  if(typeof value!=="string"||!/^[\-dlbcps][rwxstST-]{9}$/.test(value))return value;
@@ -68,6 +73,14 @@ export function FilesPage({preview}:{preview?:FileTourPreview}={}){
  const [sources,setSources]=useState<Source[]>(preview?[{kind:"local",id:"media",path:"",name:"media",protocol:"local",available:true,writable:true}]:[]),[loc,setLoc]=useState<Loc|null>(preview?{kind:"local",id:"media",path:""}:null),[items,setItems]=useState<Item[]>(preview?sampleItems:[]),[search,setSearch]=useState(""),[selected,setSelected]=useState<string[]>(preview==="file-bulk"?["Media archive"]:[]),[clip,setClip]=useState<Clip|null>(null),[grid,setGrid]=useState(false),[status,setStatus]=useState("Loading folder…"),[dialog,setDialog]=useState<{kind:string;item?:Item;value?:string;revision?:string;url?:string;rows?:Props}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[menu,setMenu]=useState(preview==="file-menu"?"notes.txt":""),[transfers,setTransfers]=useState<Props[]>([]);
  const [menuUp,setMenuUp]=useState(false); const fileInput=useRef<HTMLInputElement>(null),root=useRef<HTMLElement>(null);
  const submitting=useRef(false),trackedTransfers=useRef(new Set<string>());
+ const dismissKey="cink-dismissed-transfers:"+(session?.user_id??"unknown");
+ const dismissed=useRef<Set<string>|null>(null);
+ if(!dismissed.current){try{dismissed.current=new Set(JSON.parse(sessionStorage.getItem(dismissKey)||"[]") as string[])}catch{dismissed.current=new Set()}}
+ function dismissTransfer(id:string){
+  dismissed.current?.add(id);
+  try{sessionStorage.setItem(dismissKey,JSON.stringify([...dismissed.current||[]]))}catch{/* Storage may be unavailable. */}
+  setTransfers(previous=>previous.filter(t=>String(t.id)!==id));
+ }
  const folderHistory=useRef<FolderHistory>({});
  const historyKey=session?.user_id==null?null:"cink-file-folders:"+session.user_id;
  useEffect(()=>{if(!preview&&historyKey&&loc){folderHistory.current=saveFolderLocation(historyKey,folderHistory.current,loc)}},[loc,historyKey,preview]);
@@ -82,7 +95,7 @@ export function FilesPage({preview}:{preview?:FileTourPreview}={}){
   const normalized=records.map(x=>normalizeTransfer(x as Record<string,unknown>) as unknown as Props);
   for(const t of normalized){const id=String(t.id);if(t.status==="running"){trackedTransfers.current.add(id);continue;}
    if(trackedTransfers.current.delete(id)){refresh(v=>v+1);notify(t.status==="success"?(t.action==="delete"?"Deletion completed.":"Transfer completed."):String(t.error||"File operation failed."),t.status==="success"?"success":"error");}}
-  setTransfers(normalized.filter(x=>x.status!=="success"||Date.now()/1000-Number(x.finished)<8));
+  setTransfers(normalized.filter(x=>!dismissed.current?.has(String(x.id))&&(x.status!=="success"||Date.now()/1000-Number(x.finished)<8)));
  }catch{/* Retry on the next poll. */}finally{pending=false}};void load();const timer=setInterval(()=>void load(),1500);return()=>{active=false;clearInterval(timer)}},[preview]);
  useEffect(()=>{if(!menu)return;const close=(e:PointerEvent)=>{if(!(e.target as Element).closest(".fm-menu"))setMenu("")};const key=(e:KeyboardEvent)=>{if(e.key==="Escape")setMenu("")};document.addEventListener("pointerdown",close);document.addEventListener("keydown",key);return()=>{document.removeEventListener("pointerdown",close);document.removeEventListener("keydown",key)}},[menu]);
  const fileSample=tourSample==="file-columns"||tourSample==="file-menu"||tourSample==="file-bulk"?tourSample:null;
@@ -207,7 +220,7 @@ export function FilesPage({preview}:{preview?:FileTourPreview}={}){
  <button disabled={readOnly} onClick={()=>void action("new")}><Icon name="plus"/> New folder</button><button disabled={readOnly} onClick={()=>fileInput.current?.click()}><Icon name="upload"/> Upload</button>
  <button data-shortcut="file-view" aria-label="Switch file view" title="Switch file view" onClick={()=>setGrid(!grid)}><Icon name="folder"/></button><input ref={fileInput} type="file" multiple hidden onChange={e=>{if(e.target.files)void upload(e.target.files);e.target.value=""}}/></div>
 
- {!!transfers.length&&<section className="fm-activity"><details className="fm-activity-list" open={transfers.some(t=>t.status==="running")||undefined}><summary>File transfers <span>{transfers.filter(t=>t.status==="running").length} active</span></summary><div className="fm-activity-cards">{transfers.map((t,i)=><TransferCard key={String(t.id||i)} transfer={t}/>)}</div></details></section>}
+ {!!transfers.length&&<section className="fm-activity"><details className="fm-activity-list" open={transfers.some(t=>t.status==="running")||undefined}><summary>File transfers <span>{transfers.filter(t=>t.status==="running").length} active</span></summary><div className="fm-activity-cards">{transfers.map((t,i)=><TransferCard key={String(t.id||i)} transfer={t} onDismiss={()=>dismissTransfer(String(t.id))}/>)}</div></details></section>}
  <div className="fm-status" role="status">{showingExample?sampleRows.length+" items":status}{readOnly&&loc?" · Read-only":""}</div>
  <div data-tour="files-list" className={"fm-table"+(grid&&!fileSample?" fm-grid":"")}>{visible.length?<><div className="fm-table-head"><span className="fm-heading-name"><input type="checkbox" aria-label="Select all items" ref={el=>{if(el){const valid=visible.filter(i=>!i.unsupported);el.indeterminate=valid.some(i=>shownSelected.includes(i.name))&&!valid.every(i=>shownSelected.includes(i.name))}}} checked={visible.some(i=>!i.unsupported)&&visible.filter(i=>!i.unsupported).every(i=>shownSelected.includes(i.name))} onChange={e=>setSelected(e.target.checked?visible.filter(i=>!i.unsupported).map(i=>i.name):[])}/> Name</span><span>Size</span><span>Modified</span><span>Actions</span></div>
  {visible.map(i=><div className="fm-row" key={i.name} data-tour-example={showingExample||undefined}><div className="fm-name"><input className="fm-select" type="checkbox" aria-label={"Select "+i.name} checked={shownSelected.includes(i.name)} disabled={i.unsupported} onChange={()=>toggle(i.name)}/><span className={"fm-type fm-type-"+type(i)}><Icon name={type(i)}/></span><button className="link" title={i.name} disabled={i.unsupported} onClick={()=>open(i)}>{i.name}</button></div><small className="fm-size">{i.is_directory?"Folder":bytes(i.size)}</small><small className="fm-modified">{i.modified?formatDate(new Date(i.modified*1000),clock.timezone,clock.clock_hours,clock.clock_date):"—"}</small>
@@ -219,12 +232,12 @@ export function FilesPage({preview}:{preview?:FileTourPreview}={}){
  {dialog&&<Modal title={dialog.kind==="properties"?"File properties":dialog.item?.name&&["preview","text","unsupported"].includes(dialog.kind)?dialog.item.name:({new:"New folder",rename:"Rename item",delete:"Delete item","delete-selected":"Delete selected items"} as Record<string,string>)[dialog.kind]||"File"} onClose={()=>setDialog(null)}>
  {dialog.kind==="preview"&&<div className="fm-preview">{type(dialog.item!)==="image"?<img src={dialog.url} alt="File preview"/>:type(dialog.item!)==="audio"?<audio controls src={dialog.url}/>:type(dialog.item!)==="video"?<video controls src={dialog.url}/>:<iframe title="PDF preview" src={dialog.url} style={{width:"100%",height:"65vh"}}/>}</div>}
  {dialog.kind==="properties"&&<Properties clock={clock} item={dialog.item!} rows={dialog.rows||{}} location={source(dialog.item!.name)}/>}
- {dialog.kind==="unsupported"&&<p>Preview is unavailable for this format. <a href={download(dialog.item!)}>Download file</a></p>}
+ {dialog.kind==="unsupported"&&<div className="fm-preview-unavailable"><div className="fm-preview-unavailable-message"><span className={"fm-type fm-type-"+type(dialog.item!)}><Icon name={type(dialog.item!)}/></span><div><strong>Preview unavailable</strong><p>This file format cannot be previewed in the browser.</p></div></div><footer><a className="fm-download-action" href={download(dialog.item!)}><Icon name="down"/> Download file</a><button type="button" onClick={()=>setDialog(null)}>Close</button></footer></div>}
  {["new","rename","text","delete","delete-selected"].includes(dialog.kind)?<form className="fm-dialog-form" onSubmit={e=>{e.preventDefault();void submit()}}>
  {["new","rename"].includes(dialog.kind)&&<label>{dialog.kind==="new"?"Folder name":"New name"}<input required value={dialog.value||""} onChange={e=>setDialog({...dialog,value:e.target.value})}/></label>}
  {dialog.kind==="text"&&<><label>Text content<textarea className="fm-text-editor" value={dialog.value||""} onChange={e=>setDialog({...dialog,value:e.target.value})}/></label><small>UTF-8 text · Maximum 2 MB</small></>}
  {dialog.kind.startsWith("delete")&&<p>Permanently delete {dialog.kind==="delete-selected"?selected.length+" selected items":dialog.item?.name} and any contents?</p>}
- <footer><button type="button" onClick={()=>setDialog(null)}>Cancel</button><button className={dialog.kind.startsWith("delete")?"bad":"primary"} disabled={busy}>{dialog.kind==="new"?"Create":dialog.kind==="rename"?"Rename":dialog.kind==="text"?"Save file":"Delete"}</button></footer></form>:<button onClick={()=>setDialog(null)}>Close</button>}
+ <footer><button type="button" onClick={()=>setDialog(null)}>Cancel</button><button className={dialog.kind.startsWith("delete")?"bad":"primary"} disabled={busy}>{dialog.kind==="new"?"Create":dialog.kind==="rename"?"Rename":dialog.kind==="text"?"Save file":"Delete"}</button></footer></form>:dialog.kind!=="unsupported"&&<button onClick={()=>setDialog(null)}>Close</button>}
  </Modal>}
  </article>;
 }
@@ -256,7 +269,7 @@ function UploadProgressDialog({progress,metrics,cancel}:{progress:{name:string;p
   <header><span className="fm-activity-icon"><Icon name="upload"/></span><div><h2>Uploading files</h2><small>File {progress.index} of {progress.total}</small></div></header>
   <div className="fm-upload-body"><b>{progress.name}</b><small role="status">{progress.phase||"Sending from browser"} · {Math.round(progress.percent)}%</small>
   <FileProgress label="Upload progress" moving value={progress.percent}/>
-  <div className="fm-activity-metrics"><span><Icon name="speed"/> Speed<b>{bytes(speed)}/s</b></span><span><Icon name="size"/> File size<b>{bytes(metrics.size)}</b></span><span><Icon name="clock"/> Elapsed<b>{duration(elapsed)}</b></span><span><Icon name="clock"/> Time remaining<b>{remaining==null?"—":duration(remaining)}</b></span></div>
+  <div className="fm-activity-metrics">{[["Speed",bytes(speed)+"/s"],["File size",bytes(metrics.size)],["Elapsed",duration(elapsed)],["Time remaining",remaining==null?"—":duration(remaining)]].map(([label,value])=><MetricCard key={label} label={label} value={value}/>)}</div>
   <RunSpeedGraph samples={samples}/>
 
   <footer><button type="button" onClick={cancel}>Cancel upload</button></footer></div>

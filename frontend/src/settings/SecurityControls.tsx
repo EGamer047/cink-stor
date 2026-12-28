@@ -9,15 +9,16 @@ import {ResourcePolicyOverview,RoleControls} from "./RoleControls";
 import {notify} from "../notifications";
 export function SecurityControls({data,mfa=false,admin=false}:{data:Record<string,unknown>;mfa?:boolean;admin?:boolean}) {
  const [pending,setPending]=useState<boolean|null>(null);
- if(!admin)return <Stack className="security-controls" gap="3">
+ if(!admin)return <Stack className="security-controls security-readonly" gap="0">
   <Box className="box controls-box"><Text fontWeight="bold">Resource access controls</Text>
-   <p className="info-note">Resource access controls are {data.resource_access_enabled?"enabled":"disabled"}.</p>
-   {!!data.resource_access_enabled&&<p className="info-note">Strict resource control is {data.strict_resource_access?"enabled":"disabled"}.</p>}
+   <ReadOnlySwitch checked={!!data.resource_access_enabled}>Enable resource access controls</ReadOnlySwitch>
+   <ReadOnlySwitch checked={!!data.strict_resource_access}>Strict resource control</ReadOnlySwitch>
   </Box>
   {!!data.resource_access_enabled&&<ResourcePolicyOverview/>}
-  <Box className="box controls-box"><Text fontWeight="bold">Critical-action verification</Text>
-   <p className="info-note">Verification is {data.critical_verification!==false?"required":"not required"} for critical actions.</p>
+  <Box className="box controls-box critical-verification"><Text fontWeight="bold">Critical-action verification</Text>
+   <ReadOnlySwitch checked={data.critical_verification!==false}>Require verification for critical actions</ReadOnlySwitch>
   </Box>
+  <small className="security-readonly-caption">Settings are read-only for your role.</small>
  </Stack>;
  return <Stack className="security-controls" gap="0">
  {admin&&<ResourceAccessSetting enabled={!!data.resource_access_enabled} strict={!!data.strict_resource_access}/>}
@@ -26,6 +27,9 @@ export function SecurityControls({data,mfa=false,admin=false}:{data:Record<strin
   {admin&&<Box className="box controls-box critical-verification"><Text fontWeight="bold">Critical-action verification</Text><Switch checked={data.critical_verification!==false} onChange={setPending}>Require verification for critical actions</Switch><small className="warning-note">When enabled, creating or downloading backups, saving backup settings, and setting up or changing the backup password require your Cink Stor login password and an MFA code if configured. Restoring a backup and changing this setting always require verification.</small></Box>}
  {pending!==null&&<CriticalDialog enabled={pending} mfa={mfa} onClose={()=>setPending(null)} onConfirm={async(password,code)=>{const result=await waitForOperation(()=>apiRequest<{enabled:boolean}>("settings/critical-verification","PUT",{enabled:pending,password,code}));publishSettingsPatch(window,{critical_verification:result.enabled});setPending(null)}}/>}
  </Stack>;
+}
+function ReadOnlySwitch({checked,children}:{checked:boolean;children:React.ReactNode}) {
+ return <label className="switch security-readonly-switch"><input type="checkbox" checked={checked} disabled readOnly/><span className="switch-track" aria-hidden="true"/>{children}<span className="security-readonly-value" aria-hidden="true">{checked?"On":"Off"}</span></label>;
 }
 function CriticalDialog({enabled,mfa,onClose,onConfirm}:{enabled:boolean;mfa:boolean;onClose:()=>void;onConfirm:(password:string,code:string)=>Promise<void>}) {
  const ref=useRef<HTMLDialogElement>(null);

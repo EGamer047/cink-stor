@@ -126,3 +126,21 @@ dialog.wait-dialog .wait-content { display: flex; align-items: center; gap: 14px
 @media(min-width:601px) {
  .react-modal .source-editor { margin-right: -18px; }
 }
+
+/* Connection testing and configuration guidance. */
+.source-actions .source-test-button, .source-editor .source-test-button {
+ display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+}
+.source-test-button svg { width: 18px; height: 18px; flex: none; }
+.source-editor .source-config-note { margin: 0; font-size: 13px; }
+.source-editor .source-config-note.warning-note {
+ position: relative; display: grid; gap: 5px; padding: 10px 12px 10px 34px;
+ color: var(--ink); background: color-mix(in srgb,var(--gold) 10%,var(--card));
+ border: 1px solid color-mix(in srgb,var(--gold) 40%,var(--edge)); border-radius: 7px;
+}
+.source-config-note.warning-note::before {
+ content: "!"; position: absolute; inset-inline-start: 10px; top: 11px;
+ color: var(--gold); font-weight: 700; border: 1px solid currentColor;
+ width: 15px; height: 15px; border-radius: 50%; text-align: center; line-height: 13px;
+}
+.source-config-note code { overflow-wrap: anywhere; color: var(--ink); font-size: 12px; }

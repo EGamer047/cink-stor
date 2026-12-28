@@ -1,3 +1,4 @@
+import {liveRunProgress} from "./liveRunProgress";
 import {RunSpeedGraph} from "./RunSpeedGraph";
 import {selectJobPage} from "./jobList";
 import {JobListPages} from "./JobListPages";
@@ -278,7 +279,7 @@ export function Dashboard() {
     <div className="grow"><b>{j.name}</b><small>{scheduleLabel(j)}</small></div>
     <div className="dashboard-job-actions">
     {(status.active.includes(j.id)?[["Progress","progress",infoIcon],["Stop sync","cancel","M6 6h12v12H6z"]]:[["Run sync","run","M7 4l14 8-14 8z"],["Run analysis","analyze","M4 19h16M6 15V9m6 6V4m6 11V7"]]).map(([label,kind,path])=><button key={kind} className="icon-action" data-action={kind} aria-label={label} title={label} onClick={()=>kind==="progress"?openProgress(j):void action(j,kind)}><Icon path={path}/></button>)}
-    <JobDetails job={j}/></div>
+    <JobDetails job={j} active={status.active.includes(j.id)} onProgress={()=>openProgress(j)}/></div>
    </div>)}
    {!loaded?<div className="empty" role="status">Loading schedules...</div>:!jobs.some(j=>showManual||j.enabled&&Boolean(j.cron||j.interval))&&<div className="empty"><b>No active schedules</b><p>Enabled schedules appear here.</p></div>}</Card></div>
  {progressView&&<ProgressDetails job={progressView.job} progress={progressView.progress} autoOpen onClose={()=>setProgressView(null)}/>}
@@ -412,18 +413,21 @@ export function RunDetails({id,label,onOpen,onClose,autoOpen=false}:{id:string;l
  const dialog=useRef<HTMLDialogElement>(null);
  const [run,setRun]=useState<Record<string,unknown>|null>(null);
  const [jobName,setJobName]=useState("Run details");
+ const [liveRun,setLiveRun]=useState<{job:Job;progress:Record<string,unknown>}|null>(null);
  const [error,setError]=useState("");
  const [logOpen,setLogOpen]=useState(false);
  async function open(){
   setRun(null);setError("");onOpen?.();dialog.current?.showModal();
-  try{const r=await request<Record<string,unknown>>("runs/"+encodeURIComponent(id));setRun(r);const jobs=await request<Job[]>("jobs");setJobName(jobs.find(j=>j.id===r.job_id)?.name??"Deleted sync job")}catch(e){setError((e as Error).message)}
+  try{const r=await request<Record<string,unknown>>("runs/"+encodeURIComponent(id));const jobs=await request<Job[]>("jobs");const job=jobs.find(j=>j.id===r.job_id);setJobName(job?.name??"Deleted sync job");
+   if(r.status==="running"&&job){const status=await request<Status>("status");setLiveRun({job,progress:liveRunProgress(id,status.progress?.[job.id])});return}
+   setRun(r)}catch(e){setError((e as Error).message)}
  }
  useEffect(()=>{if(autoOpen)void open()},[autoOpen]);
  let summary:Record<string,unknown>={};
  try{if(run?.summary)summary=typeof run.summary==="string"?JSON.parse(run.summary):run.summary as Record<string,unknown>}catch{/* unavailable summary */}
  const progress=summary.progress as Record<string,unknown>|undefined;
  return <>{!autoOpen&&<button className="link run-status-link" data-status={label} onClick={()=>void open()}>{label}</button>}
- {createPortal(<dialog aria-label={`Run details: ${jobName}`} className="dashboard-dialog" ref={dialog} onClose={onClose}>
+ {liveRun?<ProgressDetails job={liveRun.job} progress={liveRun.progress} autoOpen onClose={()=>{setLiveRun(null);onClose?.()}}/>:createPortal(<dialog aria-label={`Run details: ${jobName}`} className="dashboard-dialog" ref={dialog} onClose={onClose}>
  <header><h2>{jobName}</h2><button aria-label="Close" onClick={()=>dialog.current?.close()}><CloseIcon/></button></header>
  <div className="dashboard-dialog-body">{error?<p role="alert">{error}</p>:run?<>
  <p>{runLabel(String(run.status))} · {stampRun(Number(run.end||run.start),getDisplayClock().timezone,getDisplayClock().clock_hours,getDisplayClock().clock_date)} · {getDisplayClock().timezone}</p>
@@ -518,8 +522,8 @@ function ProgressDetails({job,progress,autoOpen=false,onClose}:{job:Job;progress
 
 
 function runLabel(status:string){return ({success:"Succeeded",error:"Failed",cancelled:"Cancelled",analyzed:"Analyzed",interrupted:"Interrupted",running:"In progress"} as Record<string,string>)[status]??status}
-function JobDetails({job}:{job:Job}){
- return <button className="icon-action" aria-label="Details" title="Details" onClick={()=>location.assign("/ui/sync?job="+encodeURIComponent(job.id))}><Icon path={infoIcon}/></button>
+function JobDetails({job,active=false,onProgress}:{job:Job;active?:boolean;onProgress?:()=>void}){
+ return <button className="icon-action" aria-label={active?"View live progress":"Details"} title={active?"View live progress":"Details"} onClick={()=>{if(active&&onProgress)onProgress();else location.assign("/ui/sync?job="+encodeURIComponent(job.id))}}><Icon path={infoIcon}/></button>
 }
 
 const clockIcon="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 6v6l4 2";
