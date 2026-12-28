@@ -416,3 +416,18 @@ html .cink-react .jobs-table .action-group .icon-action {
 @media (max-width: 600px) {
  dialog.live-progress-dialog .dashboard-dialog-body { margin-right: -20px; }
 }
+
+/* Run details use one scrolling body so directional cues stay inside the dialog. */
+dialog.dashboard-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+dialog.dashboard-dialog > header { flex: none; }
+dialog.dashboard-dialog > .dashboard-dialog-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+}
+@media (forced-colors: none) {
+  html[data-cink-theme] dialog.dashboard-dialog > .dashboard-dialog-body {
+    scrollbar-gutter: auto !important;
+  }
+}

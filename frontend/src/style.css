@@ -271,13 +271,13 @@ html[data-cink-theme] .cink-react .workspace-header #menu {border-radius:5px}
 
 /* Preserve native scrolling and keyboard access while showing available directions. */
 @media (forced-colors: none) {
-  html[data-cink-theme] .has-scroll-cues,
-  html[data-cink-theme].has-scroll-cues {
+  html .has-scroll-cues,
+  html.has-scroll-cues {
     scrollbar-width: none !important;
     scrollbar-gutter: auto !important;
   }
-  html[data-cink-theme] .has-scroll-cues::-webkit-scrollbar,
-  html[data-cink-theme].has-scroll-cues::-webkit-scrollbar { display: none; }
+  html .has-scroll-cues::-webkit-scrollbar,
+  html.has-scroll-cues::-webkit-scrollbar { display: none; }
 }
 [data-scroll-indicators] { position: fixed; pointer-events: none; z-index: 20; overflow: hidden; }
 [data-scroll-indicators] span { position: absolute; inset-inline: 0; display: flex; justify-content: center; align-items: center; height: 22px; color: var(--soft, var(--cink-soft)); opacity: .85; }
