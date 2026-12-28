@@ -100,6 +100,23 @@ dialog.wait-dialog .wait-content { display: flex; align-items: center; gap: 14px
 .source-card .source-badge.paused { background: color-mix(in srgb,var(--gold) 16%,var(--card)); color: var(--gold); padding: 3px 9px; border: 0; border-radius: 20px; font-weight: 600; font-size: inherit; }
 [data-theme=windows95] .source-card .source-badge.paused { background: #d4d0c8; color: #000080; border-radius: 0; }
 .source-editor .source-password > button { top: 26px; bottom: auto; }
+.source-editor .cloud-account-connect {
+ display: grid;
+ gap: 8px;
+ padding: 14px;
+ border: 1px solid var(--edge);
+ border-radius: 8px;
+ background: var(--card);
+}
+.source-editor .cloud-account-connect p { margin: 0; }
+.source-editor .cloud-account-connect button { justify-self: start; }
+.source-editor .source-config-note {
+ display: grid;
+ gap: 7px;
+ margin: 0;
+ line-height: 1.5;
+ overflow-wrap: anywhere;
+}
 
 /* Provider list only. Keep scrolling available to touch, wheel and keyboard users. */
 .storage-type-popup {

@@ -77,4 +77,4 @@ if __name__ == "__main__":
             }}
             return JSONResponse(data)
 
-        uvicorn.run(main.app, host="127.0.0.1", port=18115)
+        uvicorn.run(main.app, host="127.0.0.1", port=int(os.getenv("CINK_PREVIEW_PORT", "18115")))

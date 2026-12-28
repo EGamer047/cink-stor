@@ -12,7 +12,20 @@ Google Drive and OneDrive folder links can be resolved in the source editor usin
 
 The Docker image includes rclone 1.70.3 from the official rclone image. Direct installations must install a trusted rclone build with the `drive`, `onedrive`, `mega` and `s3` backends on the server PATH. Some distribution packages omit MEGA. Check `rclone help backends` before configuring a source. Run `rclone config` on a trusted machine to configure the relevant backend. Follow the [rclone remote setup guide](https://rclone.org/remote_setup/) for headless hosts. Use credentials with only the necessary read permissions.
 
-In Sync sources, select the provider and enter a single JSON object containing only the fields below in Cloud configuration JSON. Use the values from the corresponding rclone configuration, omitting its section name and `type`. The examples contain placeholders. Treat the entire object as a secret. Keep it out of shell history, logs and shared files. Cink Stor encrypts it with the existing credential key. rclone receives a temporary private configuration file during use, which is removed on close. Protect the application temporary directory and host backups.
+For Google Drive and OneDrive, configure the server's OAuth application first, then choose **Connect account** in Sync sources. The provider opens its own consent page. The connection remains on the server and its credentials are encrypted when the source is saved. Reconnect if consent is revoked or the refresh token expires. The source editor also supports existing configurations.
+
+Set `CINK_PUBLIC_URL` to the externally reachable origin of Cink Stor, without a path. Use HTTPS except for local loopback development. Register the following exact web redirect URIs with the respective provider, replacing the example origin.
+
+| Provider | Redirect URI | Server environment variables |
+| --- | --- | --- |
+| Google Drive | `https://cink.example/api/cloud/oauth/gdrive/callback` | `CINK_GDRIVE_CLIENT_ID`, `CINK_GDRIVE_CLIENT_SECRET` |
+| OneDrive | `https://cink.example/api/cloud/oauth/onedrive/callback` | `CINK_ONEDRIVE_CLIENT_ID`, `CINK_ONEDRIVE_CLIENT_SECRET` |
+
+For Google, create a Web application OAuth client, enable the Drive API and configure the consent screen. Drive access supports reading and writing; external applications may require Google verification. Testing-mode consent can expire. For Microsoft, register a confidential web application in Microsoft Entra, add the web redirect URI and configure delegated Microsoft Graph permissions `Files.ReadWrite.All` and `User.Read`. The flow requests `offline_access` for refresh. Tenant consent policies may require an administrator. Use a registration that supports the account types you intend to connect.
+
+Keep client secrets in the server environment or your deployment secret manager. The supplied Compose file passes these variables to the application container. Recreate the container after changes. Do not commit secrets or expose them in browser configuration. The public origin must match the URL used to access Cink Stor and the registered redirect exactly. For HTTPS deployments, configure `CINK_ALLOWED_HOSTS` with the public hostname, enable `CINK_SECURE_COOKIE`, and trust only your reverse proxy in `CINK_TRUSTED_PROXIES`. Configure reverse proxy access logs to omit query strings on OAuth callback routes, which carry short-lived authorization codes.
+
+For existing JSON configurations and providers that require them, enter a single JSON object containing only the fields below. Use the values from the corresponding rclone configuration, omitting its section name and `type`. The examples contain placeholders. Treat the entire object as a secret. Keep it out of shell history, logs and shared files. Cink Stor encrypts it with the existing credential key. rclone receives a temporary private configuration file during use, which is removed on close. Protect the application temporary directory and host backups.
 
 | Provider | Required fields | Optional fields |
 | --- | --- | --- |
@@ -23,7 +36,7 @@ In Sync sources, select the provider and enter a single JSON object containing o
 
 For a public S3 bucket, use `{"provider":"AWS","anonymous":"true"}` and optionally set `region`. Anonymous mode rejects credentials and remains read-only. The bucket must permit public listing and reads.
 
-The OAuth `token` is the JSON **string** from rclone configuration, including its refresh token. OneDrive `drive_type` is `personal`, `business` or `documentLibrary`. Configure the drive with rclone first to obtain its drive ID. Refreshed tokens are saved to the encrypted connection when the session closes, provided the saved credential has not changed. For MEGA, `pass` is the obscured value produced by `rclone config`; obscuring alone does not encrypt a password. For S3, use `AWS` or the rclone provider name and set an HTTPS endpoint for compatible services. Custom endpoints receive the supplied credentials and must be trusted.
+The OAuth `token` is the JSON **string** from rclone configuration, including its refresh token. OneDrive `drive_type` is `personal`, `business` or `documentLibrary`. Configure the drive with rclone first to obtain its drive ID when using manual configuration. Refreshed tokens are saved to the encrypted connection when the session closes, provided the saved credential has not changed. The MEGA account form accepts your password and obscures it for rclone on the server. The legacy JSON `pass` field expects an obscured value from `rclone config`; obscuring alone does not encrypt a password. MEGA's rclone backend supports a 2FA code, but codes expire and cannot reliably support unattended sync. Use an account suitable for unattended access and review its security requirements before configuring it. For S3, use `AWS` or the rclone provider name and set an HTTPS endpoint for compatible services. Custom endpoints receive the supplied credentials and must be trusted.
 
 Examples of the JSON shape
 
