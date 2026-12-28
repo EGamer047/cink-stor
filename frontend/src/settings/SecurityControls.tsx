@@ -9,6 +9,16 @@ import {ResourcePolicyOverview,RoleControls} from "./RoleControls";
 import {notify} from "../notifications";
 export function SecurityControls({data,mfa=false,admin=false}:{data:Record<string,unknown>;mfa?:boolean;admin?:boolean}) {
  const [pending,setPending]=useState<boolean|null>(null);
+ if(!admin)return <Stack className="security-controls" gap="3">
+  <Box className="box controls-box"><Text fontWeight="bold">Resource access controls</Text>
+   <p className="info-note">Resource access controls are {data.resource_access_enabled?"enabled":"disabled"}.</p>
+   {!!data.resource_access_enabled&&<p className="info-note">Strict resource control is {data.strict_resource_access?"enabled":"disabled"}.</p>}
+  </Box>
+  {!!data.resource_access_enabled&&<ResourcePolicyOverview/>}
+  <Box className="box controls-box"><Text fontWeight="bold">Critical-action verification</Text>
+   <p className="info-note">Verification is {data.critical_verification!==false?"required":"not required"} for critical actions.</p>
+  </Box>
+ </Stack>;
  return <Stack className="security-controls" gap="0">
  {admin&&<ResourceAccessSetting enabled={!!data.resource_access_enabled} strict={!!data.strict_resource_access}/>}
  {!!data.resource_access_enabled&&<ResourcePolicyOverview/>}

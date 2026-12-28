@@ -268,3 +268,14 @@ html[data-cink-theme] .cink-react .workspace-header #menu {border-radius:5px}
 .workspace-loading-indicator {width:1.4rem;height:1.4rem;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:workspace-loading-spin .8s linear infinite}
 @keyframes workspace-loading-spin {to {transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce) {.workspace-loading-indicator {animation:none}}
+
+/* Preserve native scrolling and keyboard access while showing available directions. */
+@media (forced-colors: none) {
+  .has-scroll-cues { scrollbar-width: none !important; }
+  .has-scroll-cues::-webkit-scrollbar { display: none; }
+}
+[data-scroll-indicators] { position: fixed; pointer-events: none; z-index: 20; overflow: hidden; }
+[data-scroll-indicators] span { position: absolute; left: 50%; transform: translateX(-50%); display: grid; place-items: center; width: 26px; height: 15px; border: 1px solid var(--cink-edge); border-radius: 8px; background: var(--cink-card); color: var(--cink-soft); font: bold 15px/1 system-ui; box-shadow: 0 1px 4px #0003; }
+[data-scroll-indicators] span[hidden] { display: none; }
+.scroll-cue-up { top: 1px; }
+.scroll-cue-down { bottom: 1px; }

@@ -8,6 +8,20 @@ function ThemeIcon({kind}:{kind:string}){
 }
 export function ThemeControls({hideHeading=false}:{hideHeading?:boolean}){
  const [,refresh]=useState(0);
+ const [customColors,setCustomColors]=useState(()=>({
+  dark:localStorage.getItem("custom-dark")||"#54dcba",
+  light:localStorage.getItem("custom-light")||"#087961"
+ }));
+ useEffect(()=>{
+  const sync=()=>setCustomColors({dark:localStorage.getItem("custom-dark")||"#54dcba",light:localStorage.getItem("custom-light")||"#087961"});
+  window.addEventListener("cink-theme-change",sync);window.addEventListener("storage",sync);
+  return()=>{window.removeEventListener("cink-theme-change",sync);window.removeEventListener("storage",sync)};
+ },[]);
+ function changeCustom(mode:"dark"|"light",color:string){
+  if(!/^#[0-9a-f]{6}$/i.test(color))return;
+  setCustomColors(previous=>({...previous,[mode]:color}));
+  setPalettePreference(mode,"custom",color);
+ }
  const update=()=>refresh(n=>n+1);
  useEffect(()=>{window.addEventListener("cink-theme-change",update);window.addEventListener("storage",update);return()=>{window.removeEventListener("cink-theme-change",update);window.removeEventListener("storage",update)}},[]);
  const platform=localStorage.getItem("theme")||"dark";
@@ -28,10 +42,10 @@ export function ThemeControls({hideHeading=false}:{hideHeading?:boolean}){
  <div className="box platform-controls"><h3>Appearance</h3>{(["dark","light"] as const).map(mode=><button key={mode} type="button" aria-pressed={appearance===mode} onClick={()=>setThemePreference(mode)}><ThemeIcon kind={mode}/>{mode==="dark"?"Dark":"Light"}</button>)}</div>
  {(["dark","light"] as const).map(mode=>{
   const selected=localStorage.getItem("palette-"+mode)||"mint";
-  const custom=localStorage.getItem("custom-"+mode)||(mode==="dark"?"#54dcba":"#087961");
+  const custom=customColors[mode];
   return <div className="box" key={mode}><h3>{mode==="dark"?"Dark":"Light"} theme</h3>
   <div className="palette-grid">{[...Object.entries(palettes),["custom",custom]].map(([name,color])=><button type="button" key={name} className="palette-card" style={{"--swatch":color} as React.CSSProperties} aria-pressed={selected===name} onClick={()=>select(mode,name)}><i/>{name==="custom"?"Custom":name}</button>)}</div>
-  <label className="custom-color">Custom accent <input type="color" value={custom} onChange={e=>{setPalettePreference(mode,"custom",e.target.value);update()}}/></label></div>
+  <label className="custom-color">Custom accent <input type="color" value={custom} onInput={e=>changeCustom(mode,e.currentTarget.value)} onChange={e=>changeCustom(mode,e.currentTarget.value)}/></label></div>
  })}
  {unlocked&&<div className="box platform-controls"><h3>Platform</h3><button type="button" aria-pressed={platform==="windows95"} onClick={()=>changePlatform("windows95")}><ThemeIcon kind="windows95"/>Windows 95</button> <button type="button" aria-pressed={platform!=="windows95"} onClick={()=>changePlatform("modern")}><ThemeIcon kind="modern"/>Modern</button></div>}
  </section>

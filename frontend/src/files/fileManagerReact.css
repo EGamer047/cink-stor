@@ -170,3 +170,22 @@ html[data-cink-theme] #file-manager .fm-crumbs button { color:var(--cink-accent)
 #file-manager .fm-crumb-segment > span { flex:none; }
 #file-manager .fm-crumb-segment button { display:block; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #file-manager .fm-crumb-segment:last-child { flex:0 1 auto; }
+
+/* Center the floating selection toolbar over the workspace content. */
+#file-manager .fm-selection {
+ position:fixed;bottom:20px;left:calc(50% + var(--side)/2);transform:translateX(-50%);
+ z-index:6;box-shadow:0 6px 24px #0003;
+}
+@media(min-width:871px) {
+ .cink-react.nav-collapsed #file-manager .fm-selection {left:calc(50% + 34px)}
+}
+@media(max-width:870px) {
+ #file-manager .fm-selection {left:50%;bottom:12px}
+}
+/* File transfers use the same progress treatment as sync operations. */
+#file-manager .fm-activity-body {gap:6px;margin-top:8px}
+#file-manager .fm-activity-body .transfer-bar,.fm-upload-dialog .transfer-bar {margin:3px 0}
+.fm-upload-dialog .fm-upload-body {gap:8px}
+.fm-upload-dialog .fm-activity-metrics span {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fm-upload-dialog .fm-activity-metrics b {flex-basis:100%}
+.fm-upload-dialog .fm-metric-icon {width:17px;height:17px;color:var(--mint)}

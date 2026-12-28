@@ -31,6 +31,19 @@ class CloudSources(unittest.TestCase):
                 self.assertEqual(parse_config(protocol, raw), config)
                 check_provider(self.connection(protocol, raw))
 
+    def test_aws_credential_json(self):
+        expected = {"provider": "AWS", "access_key_id": "key", "secret_access_key": "secret", "session_token": "token"}
+        credentials = {"AccessKeyId": "key", "SecretAccessKey": "secret", "SessionToken": "token", "Expiration": "later"}
+        for raw in (credentials, {"Credentials": credentials},
+                    {"aws_access_key_id": "key", "aws_secret_access_key": "secret", "aws_session_token": "token"}):
+            self.assertEqual(parse_config("s3", json.dumps(raw)), expected)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            parse_config("s3", json.dumps({"AccessKeyId": "key", "access_key_id": "other"}))
+        with self.assertRaisesRegex(ValueError, "valid JSON"):
+            parse_config("s3", "{")
+        with self.assertRaises(ValueError):
+            parse_config("s3", json.dumps({**expected, "config_file": "evil"}))
+
     def test_reject_unknown_options_and_injection(self):
         for config in ({"token": "{}", "config_file": "evil"}, {"token": "{}\n[evil]"},
                        {"token": "not json"}):

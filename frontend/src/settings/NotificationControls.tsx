@@ -7,6 +7,7 @@ import {PasswordField,Switch} from "./SettingFields";
 import {useState,useEffect} from "react";
 import {Box,Button,Text,Stack,Flex,Input,Heading} from "@chakra-ui/react";
 import {apiRequest} from "../api";
+import {Modal} from "../Modal";
 import {NoticeTypes} from "./NoticeTypes";
 import {FeatureIcon} from "../FeatureIcon";
 import {NotificationProviderIcon} from "./NotificationProviderIcon";
@@ -47,6 +48,7 @@ const integrations={
 } as const;
 type Provider=keyof typeof integrations;
 export function Integration({provider,config,onSaved}:{provider:Provider;config:Config;onSaved:()=>void}) {
+ const [confirmClear,setConfirmClear]=useState(false),[clearing,setClearing]=useState(false),[clearError,setClearError]=useState("");
  const info=integrations[provider];
  const privateTarget=provider==="ntfy"||provider==="pushover"||provider==="sns";
  const [enabled,setEnabled]=useState(!!config.enabled),[target,setTarget]=useState(privateTarget?"":config.target||""),
@@ -61,6 +63,12 @@ export function Integration({provider,config,onSaved}:{provider:Provider;config:
    test?{}:{enabled,target,url,token,access_key:accessKey,smtp_host:host,smtp_port:port,smtp_username:username,smtp_from:from}));
    notify(test?"Test notification sent.":"Integration saved.");if(!test)onSaved()
   }catch(e){notify((e as Error).message,"error")}
+ }
+ async function clear() {
+  setClearing(true);setClearError("");
+  try{await waitForOperation(()=>apiRequest("settings/notifications/"+provider,"DELETE"));
+   setConfirmClear(false);onSaved();notify("Integration configuration cleared.");
+  }catch(e){setClearError((e as Error).message)}finally{setClearing(false)}
  }
  const targetLabel=provider==="telegram"?"Chat ID":provider==="ntfy"?"Topic":provider==="pushover"?"User or group key":provider==="sns"?"SNS topic ARN":"Recipient email";
  const hasTarget=["telegram","ntfy","pushover","email","sns"].includes(provider);
@@ -85,7 +93,12 @@ export function Integration({provider,config,onSaved}:{provider:Provider;config:
  <label>SMTP username<Input value={username} onChange={e=>setUsername(e.target.value)}/></label>
  <label>From address<Input type="email" value={from} onChange={e=>setFrom(e.target.value)}/></label></>}
  <PasswordField label={config.configured?"Secret · leave blank to keep":secretLabel} value={token} set={setToken} required={false} autoComplete="new-password"/>
- <Flex gap="2" wrap="wrap"><Button type="submit" className="primary">Save integration</Button><Button type="button" variant="outline" disabled={!config.configured} onClick={()=>void act(true)}>Send test</Button></Flex>
+ <Flex gap="2" wrap="wrap"><Button type="submit" className="primary">Save integration</Button><Button type="button" variant="outline" disabled={!config.configured} onClick={()=>void act(true)}>Send test</Button><Button type="button" variant="outline" disabled={!config.configured} onClick={()=>{setClearError("");setConfirmClear(true)}}>Clear integration</Button></Flex>
+ {confirmClear&&<Modal title={"Clear "+info.name+" integration?"} onClose={()=>{if(!clearing)setConfirmClear(false)}}>
+  <p>This removes the saved configuration and credentials and disables delivery through this integration.</p>
+  {clearError&&<p role="alert">{clearError}</p>}
+  <footer><button type="button" disabled={clearing} onClick={()=>setConfirmClear(false)}>Cancel</button><button type="button" className="bad" disabled={clearing} onClick={()=>void clear()}>{clearing?"Clearing…":"Clear integration"}</button></footer>
+ </Modal>}
  </Stack></Box>;
 }
 export function NotificationControls({data,onSaved}:{data:{notifications?:Record<string,Config>;notification_types?:string[]};onSaved:()=>void}) {

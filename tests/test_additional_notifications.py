@@ -67,6 +67,24 @@ class AdditionalNotificationSettingsTests(unittest.TestCase):
         import test_foundation as foundation
         foundation.Foundation.setUp(self)
 
+    def test_clear_removes_only_selected_integration(self):
+        import test_foundation as foundation
+        from app import main
+        with foundation.server() as request:
+            for provider, data in (
+                ("telegram", {"enabled": True, "target": "123", "token": "secret-token"}),
+                ("webhook", {"enabled": True, "url": "https://example.com/events", "token": "x" * 32}),
+            ):
+                response = request("PUT", "/api/settings/notifications/" + provider, json=data)
+                self.assertEqual(response.status_code, 200, response.text)
+            response = request("DELETE", "/api/settings/notifications/telegram")
+            self.assertEqual(response.status_code, 200)
+            configs = main.notification_config()
+            self.assertNotIn("telegram", configs)
+            self.assertEqual(configs["webhook"]["token"], "x" * 32)
+            self.assertEqual(request("DELETE", "/api/settings/notifications/unknown").status_code, 404)
+            self.assertEqual(request("DELETE", "/api/settings/notifications/telegram").status_code, 200)
+
     def test_settings_preserve_sns_secrets_without_returning_them(self):
         import test_foundation as foundation
         from app import main

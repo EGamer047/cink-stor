@@ -2854,6 +2854,18 @@ def notice_settings(provider: str, data: NoticeSettings):
     return {'status': 'saved'}
 
 
+@app.delete('/api/settings/notifications/{provider}')
+def clear_notice_settings(provider: str):
+    if provider not in notification_providers.PROVIDERS:
+        raise HTTPException(404, 'Unknown integration')
+    with NOTICE_LOCK:
+        configs = notification_config()
+        configs.pop(provider, None)
+        save_preference('notifications', CIPHER.encrypt(json.dumps(configs).encode()).decode())
+    event('info', provider + ' notification configuration cleared')
+    return {'status': 'cleared'}
+
+
 @app.put('/api/settings/notification-types')
 def notice_types(data:NoticeTypes):
     save_preference('notification_types',list(dict.fromkeys(data.types)))
