@@ -22,7 +22,7 @@ class CustomRoleTests(unittest.TestCase):
                 client.headers["X-Cink-Request"] = "1"
                 base = admin("GET", "/health").url.removesuffix("/health")
                 role = admin("POST", "/api/security/roles", json={"name": "Observer", "permissions": {
-                    "sync": "read", "settings.network": "read", "settings.security": "read"}})
+                    "sync": "read", "files": "read", "settings.network": "read", "settings.security": "read"}})
                 self.assertEqual(role.status_code, 200, role.text)
                 rid = role.json()["id"]
                 user = admin("POST", "/api/users", json={"username": "observer", "role": rid,
@@ -36,6 +36,14 @@ class CustomRoleTests(unittest.TestCase):
                 self.assertEqual(session["permissions"]["sync"], "read")
                 self.assertEqual(client.get(base + "/api/jobs").status_code, 200)
                 self.assertEqual(client.post(base + "/api/jobs", json={}).status_code, 403)
+                location = {"kind": "local", "id": "media", "path": "file.txt"}
+                destination = {"kind": "local", "id": "media", "path": ""}
+                self.assertEqual(client.post(base + "/api/file-manager/action", json={
+                    "action": "copy", "source": location, "destination": destination}).status_code, 403)
+                self.assertEqual(client.post(base + "/api/file-manager/transfers", json={
+                    "action": "copy", "sources": [location], "destination": destination}).status_code, 403)
+                self.assertEqual(client.put(base + "/api/settings/resource-access", json={
+                    "enabled": True}).status_code, 403)
                 self.assertEqual(client.get(base + "/api/users").status_code, 403)
                 self.assertEqual(client.get(base + "/api/security/roles").status_code, 403)
                 self.assertEqual(client.get(base + "/api/security/resource-policies").status_code, 200)

@@ -170,3 +170,70 @@ html[data-cink-theme] #file-manager .fm-crumbs button { color:var(--cink-accent)
 #file-manager .fm-crumb-segment > span { flex:none; }
 #file-manager .fm-crumb-segment button { display:block; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #file-manager .fm-crumb-segment:last-child { flex:0 1 auto; }
+
+/* Center the floating selection toolbar over the workspace content. */
+#file-manager .fm-selection {
+ position:fixed;bottom:20px;left:calc(50% + var(--side)/2);transform:translateX(-50%);
+ z-index:6;box-shadow:0 6px 24px #0003;
+}
+@media(min-width:871px) {
+ .cink-react.nav-collapsed #file-manager .fm-selection {left:calc(50% + 34px)}
+}
+@media(max-width:870px) {
+ #file-manager .fm-selection {left:50%;bottom:12px}
+}
+/* File transfers use the same progress treatment as sync operations. */
+#file-manager .fm-activity-body {gap:6px;margin-top:8px}
+#file-manager .fm-activity-body .transfer-bar,.fm-upload-dialog .transfer-bar {margin:3px 0}
+.fm-upload-dialog .fm-upload-body {gap:8px}
+.fm-upload-dialog .fm-activity-metrics span {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fm-upload-dialog .fm-activity-metrics b {flex-basis:100%}
+.fm-upload-dialog .fm-metric-icon {width:17px;height:17px;color:var(--mint)}
+
+/* Transfer results stay inside their card, including long provider errors. */
+#file-manager .fm-result-bad {
+ display:flex; align-items:flex-start; gap:8px; margin:0; padding:9px 11px;
+ border:1px solid color-mix(in srgb,var(--red) 35%,var(--edge)); border-radius:8px;
+ background:color-mix(in srgb,var(--red) 8%,var(--card)); color:var(--red);
+ line-height:1.45; overflow-wrap:anywhere; min-width:0;
+}
+#file-manager .fm-result-bad svg {width:17px;height:17px;flex:none;margin-top:2px}
+#file-manager .fm-transfer-dismiss {display:grid;place-items:center;flex:none;width:30px;height:30px;padding:5px}
+#file-manager .fm-transfer-dismiss svg {width:17px;height:17px}
+#file-manager .fm-activity-body .run-graph,.fm-upload-dialog .run-graph {min-width:0;height:auto;overflow:visible}
+#file-manager .fm-activity-body .run-graph-footer,.fm-upload-dialog .run-graph-footer {
+ position:static;display:flex;justify-content:space-between;align-items:center;gap:6px;
+ min-height:24px;padding:4px 2px;line-height:1.4;overflow:visible;flex-wrap:wrap;
+}
+#file-manager .fm-activity-body .run-graph-footer small,.fm-upload-dialog .run-graph-footer small {display:block}
+
+/* Match the tinted metric surfaces used by the workspace dashboard. */
+#file-manager .fm-activity-metrics .fm-metric-card,.fm-upload-dialog .fm-activity-metrics .fm-metric-card {
+ --fm-metric-color:var(--blue);
+ display:grid;grid-template-columns:32px minmax(0,1fr);grid-template-rows:auto auto;
+ align-content:center;align-items:center;column-gap:9px;row-gap:3px;min-width:0;padding:9px;
+ border:1px solid color-mix(in srgb,var(--fm-metric-color) 25%,var(--edge));border-radius:8px;
+ background:linear-gradient(135deg,color-mix(in srgb,var(--fm-metric-color) 9%,var(--card)),var(--card));
+ color:var(--soft);font-size:12px;
+}
+#file-manager .fm-activity-metrics .fm-metric-card[data-metric=size],.fm-upload-dialog .fm-activity-metrics .fm-metric-card[data-metric=size] {--fm-metric-color:var(--purple)}
+#file-manager .fm-activity-metrics .fm-metric-card[data-metric=clock],.fm-upload-dialog .fm-activity-metrics .fm-metric-card[data-metric=clock] {--fm-metric-color:var(--mint)}
+#file-manager .fm-metric-card > svg,.fm-upload-dialog .fm-metric-card > svg {
+ grid-row:1 / 3;width:32px;height:32px;padding:7px;margin:0;border-radius:7px;
+ color:var(--fm-metric-color);background:color-mix(in srgb,var(--fm-metric-color) 15%,var(--card));
+}
+#file-manager .fm-activity-metrics .fm-metric-card .fm-metric-label,.fm-upload-dialog .fm-activity-metrics .fm-metric-card .fm-metric-label {
+ display:block;grid-column:2;border:0;padding:0;background:none;color:var(--soft);line-height:1.3;
+}
+#file-manager .fm-activity-metrics .fm-metric-card b,.fm-upload-dialog .fm-activity-metrics .fm-metric-card b {
+ grid-column:2;display:block;flex-basis:auto;color:var(--ink);font-size:15px;line-height:1.3;
+}
+.fm-preview-unavailable {display:grid;gap:16px;min-width:0}
+.fm-preview-unavailable-message {display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--edge);border-radius:9px;background:var(--card)}
+.fm-preview-unavailable-message p {margin:4px 0 0;color:var(--soft);line-height:1.45}
+.fm-preview-unavailable footer {display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--edge);padding-top:12px}
+html[data-cink-theme] .fm-preview-unavailable .fm-download-action {
+ display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border:1px solid var(--edge);
+ border-radius:7px;color:var(--ink);background:var(--card);text-decoration:none;font-weight:600;
+}
+.fm-download-action svg {width:18px;height:18px;color:var(--mint)}

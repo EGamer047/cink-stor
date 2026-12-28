@@ -1,3 +1,4 @@
+import { installScrollIndicators } from "./scrollIndicators";
 import { installFormValidation } from "./formValidation";
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { ChakraProvider, Box, Button, Text } from "@chakra-ui/react";
@@ -34,6 +35,7 @@ const views: Record<string, React.ComponentType> = {
   dashboard: Dashboard, sync: SyncPage, directories: DirectoriesPage, sources: SourcesPage, files: FilesPage, settings: SettingsPage, users: UsersPage
 };
 installFormValidation();
+installScrollIndicators();
 function App() {
   const [enabled, setEnabled] = useState<string[] | null>(null);
   const [error, setError] = useState("");
@@ -93,5 +95,3 @@ function App() {
   </WorkspaceShell></AuthGate>;
 }
 createRoot(document.getElementById("root")!).render(<Provider store={store}><ChakraProvider value={system}><WorkspaceErrorBoundary><App /></WorkspaceErrorBoundary></ChakraProvider></Provider>);
-
-

@@ -268,6 +268,9 @@ dialog.dashboard-dialog.job-detail-dialog .dashboard-dialog-body > .recent-run-r
 .cink-react .job-overview > small{display:block}
 .cink-react .job-overview > small{margin-top:4px}
 dialog.dashboard-dialog.live-progress-dialog{width:min(900px,96vw)}
+dialog.dashboard-dialog.live-progress-dialog[open]{display:flex;flex-direction:column;overflow:hidden}
+dialog.dashboard-dialog.live-progress-dialog>header{flex:none}
+dialog.dashboard-dialog.live-progress-dialog>.dashboard-dialog-body{min-height:0;overflow:auto;overscroll-behavior:contain}
 dialog.dashboard-dialog .progress-content .active-transfer{padding:10px 0;border-top:1px solid var(--edge)}
 dialog.dashboard-dialog .progress-content .transfer-bar{height:12px;background:var(--edge);border-radius:4px;overflow:hidden;margin:7px 0}
 dialog.dashboard-dialog .progress-content .transfer-bar>span{display:block;position:relative;overflow:hidden;height:100%;border-radius:4px;background:var(--mint)}
@@ -296,10 +299,12 @@ html[data-cink-theme] .cink-react .dashboard-cards .tabs button[aria-pressed="tr
  background:var(--card);color:var(--mint);box-shadow:0 1px 5px #0002;
 }
 .cink-react .dashboard-cards>.dashboard-active{--card-accent:var(--purple)}
-.cink-react .dashboard-active .dashboard-active-row{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
+.cink-react .dashboard-active .dashboard-active-row{display:flex;align-items:flex-start;gap:10px;flex-wrap:nowrap}
+.cink-react .dashboard-active .dashboard-active-row>.progress-button{align-self:center}
 .cink-react .dashboard-active .grow{min-width:0}
 .cink-react .dashboard-active .grow>b{font-weight:700}
 .cink-react .dashboard-active .grow>small,.cink-react .dashboard-active .dashboard-transfer>small{display:block}
+.cink-react .dashboard-active .grow>small{margin-top:4px}
 .cink-react .dashboard-active .dashboard-transfer{margin-top:8px;max-width:620px}
 .cink-react .dashboard-active .transfer-bar{height:9px;margin:4px 0}
 .cink-react .dashboard-active .progress-button{color:var(--purple);flex:none}
@@ -410,4 +415,19 @@ html .cink-react .jobs-table .action-group .icon-action {
 /* Use the dialog's right inset for progress content on narrow screens. */
 @media (max-width: 600px) {
  dialog.live-progress-dialog .dashboard-dialog-body { margin-right: -20px; }
+}
+
+/* Run details use one scrolling body so directional cues stay inside the dialog. */
+dialog.dashboard-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+dialog.dashboard-dialog > header { flex: none; }
+dialog.dashboard-dialog > .dashboard-dialog-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+}
+@media (forced-colors: none) {
+  html[data-cink-theme] dialog.dashboard-dialog > .dashboard-dialog-body {
+    scrollbar-gutter: auto !important;
+  }
 }

@@ -103,13 +103,47 @@ def process_blocks(cmd, env, idle_timeout=120):
             reader.join(timeout=2)
 
 
+def normalize_s3_config(values):
+    """Accept AWS CLI/SDK credential JSON and normalize to restricted rclone keys."""
+    if not isinstance(values, dict):
+        return values
+    aliases = {"AccessKeyId": "access_key_id", "SecretAccessKey": "secret_access_key",
+               "SessionToken": "session_token", "aws_access_key_id": "access_key_id",
+               "aws_secret_access_key": "secret_access_key", "aws_session_token": "session_token"}
+    values = dict(values)
+    if "Credentials" in values:
+        credentials = values.pop("Credentials")
+        if values or not isinstance(credentials, dict):
+            raise ValueError("Use a Credentials object or flat S3 fields.")
+        values = dict(credentials)
+    # AWS STS adds an expiration timestamp to temporary credentials.
+    if "Expiration" in values:
+        values.pop("Expiration")
+    normalized = {}
+    for key, value in values.items():
+        key = aliases.get(key, key)
+        if key in normalized:
+            raise ValueError("Remove duplicate S3 credential fields.")
+        normalized[key] = value
+    if any(key in values for key in aliases):
+        normalized.setdefault("provider", "AWS")
+    return normalized
+
+
 def parse_config(protocol, raw):
     """Parse a JSON object of rclone settings without allowing arbitrary options."""
     try:
         values = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        raise ValueError("Enter a valid JSON object for cloud configuration.") from None
+    if protocol == "s3":
+        values = normalize_s3_config(values)
+    try:
         if not isinstance(values, dict):
             raise ValueError()
         required = REQUIRED[protocol]
+        if protocol == "s3" and not required <= values.keys() and values.get("anonymous") != "true":
+            raise ValueError()
         if protocol == "s3" and values.get("anonymous") == "true":
             required = {"provider"}
             if {"access_key_id", "secret_access_key", "session_token"} & values.keys():
@@ -132,6 +166,8 @@ def parse_config(protocol, raw):
                 raise ValueError()
         return values
     except (ValueError, TypeError, KeyError):
+        if protocol == "s3":
+            raise ValueError("Invalid S3 configuration. Provide provider, access_key_id and secret_access_key, or provider and anonymous: \"true\". Optional fields are region, endpoint (HTTPS) and session_token. AWS credential JSON is also supported.") from None
         raise ValueError("Invalid cloud configuration. Check the provider fields in the setup guide.") from None
 
 

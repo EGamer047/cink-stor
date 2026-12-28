@@ -93,3 +93,15 @@
 .resource-policy-subjects {display:grid;gap:5px}
 .resource-policy-subjects > div {display:grid;grid-template-columns:minmax(100px,auto) 1fr;gap:3px 10px;align-items:baseline}
 @media(max-width:600px){.resource-policy-subjects > div {grid-template-columns:1fr}}
+
+/* Security cards use a single compact spacing scale for both access levels. */
+.react-settings-layout .settings-panel .security-controls {
+ margin-top: 0; padding-top: 4px; gap: 10px !important;
+}
+.react-settings-layout .settings-panel .security-controls > :is(.box,.settings-control-card) {
+ margin: 0 !important; padding: clamp(12px,1.5vw,18px); gap: 8px;
+}
+.react-settings-layout .security-readonly .controls-box { gap: 8px; }
+.security-readonly-switch { cursor: default !important; }
+.security-readonly-value { font-size: .8rem; color: var(--soft); }
+.security-readonly-caption { color: var(--soft); }

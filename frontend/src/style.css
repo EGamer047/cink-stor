@@ -268,3 +268,20 @@ html[data-cink-theme] .cink-react .workspace-header #menu {border-radius:5px}
 .workspace-loading-indicator {width:1.4rem;height:1.4rem;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:workspace-loading-spin .8s linear infinite}
 @keyframes workspace-loading-spin {to {transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce) {.workspace-loading-indicator {animation:none}}
+
+/* Preserve native scrolling and keyboard access while showing available directions. */
+@media (forced-colors: none) {
+  html .has-scroll-cues,
+  html.has-scroll-cues {
+    scrollbar-width: none !important;
+    scrollbar-gutter: auto !important;
+  }
+  html .has-scroll-cues::-webkit-scrollbar,
+  html.has-scroll-cues::-webkit-scrollbar { display: none; }
+}
+[data-scroll-indicators] { position: fixed; pointer-events: none; z-index: 20; overflow: hidden; }
+[data-scroll-indicators] span { position: absolute; inset-inline: 0; display: flex; justify-content: center; align-items: center; height: 22px; color: var(--soft, var(--cink-soft)); opacity: .85; }
+[data-scroll-indicators] svg { width: 16px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+[data-scroll-indicators] span[hidden] { display: none; }
+.scroll-cue-up { top: 0; background: linear-gradient(color-mix(in srgb,var(--card, var(--cink-card)) 96%,transparent),transparent); }
+.scroll-cue-down { bottom: 0; background: linear-gradient(transparent,color-mix(in srgb,var(--card, var(--cink-card)) 96%,transparent)); }

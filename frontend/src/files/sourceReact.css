@@ -100,6 +100,23 @@ dialog.wait-dialog .wait-content { display: flex; align-items: center; gap: 14px
 .source-card .source-badge.paused { background: color-mix(in srgb,var(--gold) 16%,var(--card)); color: var(--gold); padding: 3px 9px; border: 0; border-radius: 20px; font-weight: 600; font-size: inherit; }
 [data-theme=windows95] .source-card .source-badge.paused { background: #d4d0c8; color: #000080; border-radius: 0; }
 .source-editor .source-password > button { top: 26px; bottom: auto; }
+.source-editor .cloud-account-connect {
+ display: grid;
+ gap: 8px;
+ padding: 14px;
+ border: 1px solid var(--edge);
+ border-radius: 8px;
+ background: var(--card);
+}
+.source-editor .cloud-account-connect p { margin: 0; }
+.source-editor .cloud-account-connect button { justify-self: start; }
+.source-editor .source-config-note {
+ display: grid;
+ gap: 7px;
+ margin: 0;
+ line-height: 1.5;
+ overflow-wrap: anywhere;
+}
 
 /* Provider list only. Keep scrolling available to touch, wheel and keyboard users. */
 .storage-type-popup {
@@ -125,4 +142,38 @@ dialog.wait-dialog .wait-content { display: flex; align-items: center; gap: 14px
 }
 @media(min-width:601px) {
  .react-modal .source-editor { margin-right: -18px; }
+}
+
+/* Connection testing and configuration guidance. */
+.source-actions .source-test-button, .source-editor .source-test-button {
+ display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+}
+.source-test-button svg { width: 18px; height: 18px; flex: none; }
+.source-editor .source-config-note { margin: 0; font-size: 13px; }
+.source-editor .source-config-note.warning-note {
+ position: relative; display: grid; gap: 5px; padding: 10px 12px 10px 34px;
+ color: var(--ink); background: color-mix(in srgb,var(--gold) 10%,var(--card));
+ border: 1px solid color-mix(in srgb,var(--gold) 40%,var(--edge)); border-radius: 7px;
+}
+.source-config-note.warning-note::before {
+ content: "!"; position: absolute; inset-inline-start: 10px; top: 11px;
+ color: var(--gold); font-weight: 700; border: 1px solid currentColor;
+ width: 15px; height: 15px; border-radius: 50%; text-align: center; line-height: 13px;
+}
+.source-config-note code { overflow-wrap: anywhere; color: var(--ink); font-size: 12px; }
+
+/* Saved-source actions remain square and wrap together below the details when needed. */
+.source-card .source-row { gap: 12px; }
+.source-card .source-grow { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
+.source-card .source-actions { flex: 0 0 auto; width: auto; gap: 6px; flex-wrap: nowrap; }
+.source-card .source-actions > button {
+ display: inline-grid; place-items: center; flex: 0 0 36px;
+ width: 36px; min-width: 36px; height: 36px; padding: 7px;
+}
+.source-card .source-actions > button svg { width: 18px; height: 18px; }
+@media (max-width: 520px) {
+ .source-card .source-actions { flex: 0 0 calc(100% - 60px); margin-inline-start: 60px; }
+}
+@media (max-width: 340px) {
+ .source-card .source-actions { flex: 0 0 100%; margin-inline-start: 0; flex-wrap: wrap; }
 }

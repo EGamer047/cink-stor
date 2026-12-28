@@ -25,11 +25,17 @@ class ConnectionSettings(BaseModel):
 
 
 class Connection(ConnectionSettings):
-    password: str
+    password: str = ""
+    oauth_connection_id: str | None = Field(default=None, max_length=128)
+    mega_credentials: dict[str, str] | None = None
+    cloud_folder: dict[str, str] | None = None
 
 
 class ConnectionUpdate(ConnectionSettings):
     password: str | None = Field(default=None, min_length=1)
+    oauth_connection_id: str | None = Field(default=None, max_length=128)
+    mega_credentials: dict[str, str] | None = None
+    cloud_folder: dict[str, str] | None = None
 
 
 class FileRules(BaseModel):

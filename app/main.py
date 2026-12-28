@@ -4,6 +4,7 @@ import ftplib, json, os, shutil, threading, time, uuid, fnmatch, posixpath
 import asyncio
 import logging
 import sqlite3
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from collections import deque
@@ -58,7 +59,7 @@ from . import ui_rollout
 from . import operations_insights
 from . import automation
 from . import notice_delivery, notification_providers
-from . import cloud_sources, cloud_monitor, cloud_links
+from . import cloud_sources, cloud_monitor, cloud_links, cloud_oauth
 from . import shortcuts
 from . import access_feature, job_access, resource_access, custom_roles, global_network, network_settings_routes
 from .auth_routes import COOKIE, owner_state, router as auth_router, Reauthenticate, throttle, clear_attempts, check_code
@@ -705,6 +706,7 @@ app.include_router(auth_router(db, lambda: CIPHER, lambda: app.version))
 from . import user_routes, onboarding
 app.include_router(user_routes.router(db))
 app.include_router(onboarding.router(db))
+app.include_router(cloud_oauth.router)
 custom_roles.install(app, db)
 
 
@@ -757,7 +759,9 @@ async def protect_browser(request, call_next):
         return JSONResponse(status_code=400, content={"detail":"Untrusted host"})
     if request.url.path.startswith("/api/"):
         origin = request.headers.get("origin")
-        if (request.headers.get("sec-fetch-site") == "cross-site"
+        oauth_callback = request.method == "GET" and bool(re.fullmatch(
+            r"/api/cloud/oauth/(gdrive|onedrive)/callback", request.url.path))
+        if not oauth_callback and (request.headers.get("sec-fetch-site") == "cross-site"
                 or (origin and origin != f"{request.url.scheme}://{request.headers.get('host')}")):
             return JSONResponse(status_code=403, content={"detail": "Cross-origin request denied"})
         integration = request.url.path.startswith("/api/integrations/")
@@ -771,7 +775,7 @@ async def protect_browser(request, call_next):
                 return JSONResponse(status_code=401, content={"detail": "Valid automation token required."})
             request.state.integration = credential
         public_paths = {"/api/auth/session", "/api/auth/login", "/api/auth/mfa", "/api/auth/logout"}
-        if path not in public_paths and not integration:
+        if path not in public_paths and not integration and not oauth_callback:
             with db() as c:
                 state = owner_state(c, request.cookies.get(COOKIE))
             if not state or state[1] != "session":
@@ -822,8 +826,12 @@ async def protect_browser(request, call_next):
                         allowed = True
                     if request.method == "POST" and path in {
                         "/api/connections", "/api/directories", "/api/connections/test",
-                        "/api/connections/browse", "/api/ssh/inspect", "/api/ssh/approve"
+                        "/api/connections/browse", "/api/ssh/inspect", "/api/ssh/approve",
+                        "/api/cloud/resolve-share", "/api/cloud/oauth/gdrive/start", "/api/cloud/oauth/onedrive/start"
                     }:
+                        allowed = True
+                    if request.method == "GET" and (path == "/api/cloud/oauth/providers" or
+                            re.fullmatch(r"/api/cloud/oauth/connections/[A-Za-z0-9_-]+", path)):
                         allowed = True
                     if path.startswith("/api/connections/"):
                         tail = path.removeprefix("/api/connections/").split("/")
@@ -1905,11 +1913,68 @@ def connections():
         return result
 
 @app.post('/api/cloud/resolve-share')
-def resolve_cloud_share(data: dict):
+def resolve_cloud_share(data: dict, request: Request):
     try:
-        return cloud_links.resolve(data.get("protocol"), data.get("link", ""), data.get("config", ""))
+        protocol = data.get("protocol")
+        raw = data.get("config", "")
+        if data.get("oauth_connection_id"):
+            raw = cloud_oauth.credential(data["oauth_connection_id"], protocol, request)
+        elif data.get("connection_id"):
+            saved = connrow(data["connection_id"])
+            if saved["protocol"] != protocol:
+                raise HTTPException(400, "Cloud provider changed.")
+            raw = saved["password"]
+        return cloud_links.resolve(protocol, data.get("link", ""), raw)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
+
+
+def connection_input(x, request, saved=None):
+    """Resolve session-bound credentials before validating or storing a connection."""
+    settings = x.model_dump()
+    handle = settings.pop("oauth_connection_id", None)
+    mega = settings.pop("mega_credentials", None)
+    folder = settings.pop("cloud_folder", None)
+    protocol = settings["protocol"]
+    if handle and mega:
+        raise HTTPException(400, "Choose one connection method.")
+    if handle:
+        settings["password"] = cloud_oauth.credential(handle, protocol, request)
+    if mega is not None:
+        if protocol != "mega" or set(mega) != {"user", "pass"}:
+            raise HTTPException(400, "Enter a MEGA email and password.")
+        user, password = mega["user"], mega["pass"]
+        if not user or not password or len(user) > 320 or len(password) > 1024 or any(
+                char in user + password for char in "\r\n\x00"):
+            raise HTTPException(400, "Enter a valid MEGA email and password.")
+        try:
+            env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("RCLONE_", "AWS_"))}
+            result = subprocess.run(["rclone", "obscure", "-"], input=password + "\n",
+                       capture_output=True, text=True, encoding="utf-8", timeout=15, env=env, check=True)
+            obscured = result.stdout.strip()
+            if not obscured:
+                raise ValueError()
+        except (OSError, ValueError, subprocess.SubprocessError):
+            raise HTTPException(400, "MEGA requires rclone on the server PATH.") from None
+        settings["password"] = json.dumps({"user": user, "pass": obscured})
+    if folder:
+        if protocol not in ("gdrive", "onedrive") or not isinstance(folder, dict):
+            raise HTTPException(400, "Invalid cloud folder.")
+        allowed = {"root_folder_id", "resource_key"} if protocol == "gdrive" else {"root_folder_id", "drive_id"}
+        if not set(folder) <= allowed or any(not re.fullmatch(r"[A-Za-z0-9_!.-]{1,512}", v) for v in folder.values()):
+            raise HTTPException(400, "Invalid cloud folder.")
+        raw = settings.get("password") or (saved or {}).get("password")
+        if not raw:
+            raise HTTPException(400, "Connect the account first.")
+        try:
+            config = cloud_sources.parse_config(protocol, raw)
+            if protocol == "onedrive" and folder.get("drive_id", config["drive_id"]) != config["drive_id"]:
+                raise ValueError()
+            config.update(folder)
+            settings["password"] = json.dumps(config)
+        except (ValueError, KeyError):
+            raise HTTPException(400, "This folder must belong to the connected drive.") from None
+    return settings
 
 def load_cloud_config(cid, protocol):
     with db() as c:
@@ -1949,15 +2014,20 @@ def providers():
     } for protocol in ("local", *DEFAULT_PORTS)}
 
 @app.post('/api/connections')
-def save_connection(x:Connection):
-    check_provider(x.model_dump())
+def save_connection(x: Connection, request: Request):
+    settings = connection_input(x, request)
+    check_provider(settings)
     cid=uuid.uuid4().hex; port=x.port or DEFAULT_PORTS[x.protocol]
-    with db() as c:c.execute('insert into connections values(?,?,?,?,?,?,?,?,?)',(cid,x.name,x.protocol,x.host,port,x.username,CIPHER.encrypt(x.password.encode()).decode(),x.path,int(x.verify_tls)))
+    with db() as c:c.execute('insert into connections values(?,?,?,?,?,?,?,?,?)',(cid,x.name,x.protocol,x.host,port,x.username,CIPHER.encrypt(settings["password"].encode()).decode(),x.path,int(x.verify_tls)))
     return {'id':cid,'status':'saved'}
 
 @app.put('/api/connections/{cid}')
-def update_connection(cid: str, x: ConnectionUpdate):
-    check_provider(x.model_dump())
+def update_connection(cid: str, x: ConnectionUpdate, request: Request):
+    saved = connrow(cid) if x.cloud_folder and not (x.password or x.oauth_connection_id) else None
+    if saved and saved["protocol"] != x.protocol:
+        raise HTTPException(400, "Connect the new provider first.")
+    settings = connection_input(x, request, saved)
+    check_provider(settings)
     port = x.port or DEFAULT_PORTS[x.protocol]
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
@@ -1965,11 +2035,12 @@ def update_connection(cid: str, x: ConnectionUpdate):
         if row is None or not resource_access.allowed(c, MOUNTS, "remote", cid):
             raise HTTPException(404, "Connection not found")
         encrypted = None
-        if x.password is not None:
-            encrypted = CIPHER.encrypt(x.password.encode()).decode()
+        if settings["password"]:
+            encrypted = CIPHER.encrypt(settings["password"].encode()).decode()
         elif tuple(row) != (x.protocol, x.host, port, x.username, x.path, int(x.verify_tls)):
             raise HTTPException(400, "Enter a password when changing the connection destination or security settings")
-        if tuple(row)[:5] != (x.protocol, x.host, port, x.username, x.path):
+        if (tuple(row)[:5] != (x.protocol, x.host, port, x.username, x.path) or
+                (x.protocol in cloud_sources.PROVIDERS and bool(settings["password"]))):
             c.execute("""DELETE FROM two_way_state WHERE job_id IN
                          (SELECT id FROM jobs WHERE source_connection=? OR dest_connection=?)""", (cid, cid))
             c.execute("""DELETE FROM remote_sync_state WHERE job_id IN
@@ -1987,8 +2058,8 @@ def test_connection(cid):
     return check_connection(connrow(cid))
 
 @app.post('/api/connections/test')
-def test_new_connection(x: Connection):
-    settings = x.model_dump()
+def test_new_connection(x: Connection, request: Request):
+    settings = connection_input(x, request)
     check_provider(settings)
     return check_connection(settings)
 
@@ -2022,10 +2093,13 @@ def browse_failure(exc, protocol):
 
 
 @app.post('/api/connections/browse')
-def browse_connection(x: ConnectionUpdate, path: str = "", connection_id: str | None = None):
-    settings = x.model_dump()
+def browse_connection(x: ConnectionUpdate, request: Request, path: str = "", connection_id: str | None = None):
+    saved = connrow(connection_id) if connection_id and x.cloud_folder and not (x.password or x.oauth_connection_id) else None
+    if saved and saved["protocol"] != x.protocol:
+        raise HTTPException(400, "Connect the new provider first.")
+    settings = connection_input(x, request, saved)
     settings["port"] = x.port or DEFAULT_PORTS[x.protocol]
-    if not x.password:
+    if not settings.get("password"):
         if not connection_id:
             raise HTTPException(400, "Enter a password first.")
         saved = connrow(connection_id)
@@ -2054,10 +2128,12 @@ def browse_connection(x: ConnectionUpdate, path: str = "", connection_id: str | 
         remote.close()
 
 @app.post('/api/connections/{cid}/preview')
-def test_edited_connection(cid: str, x: ConnectionUpdate):
-    settings = x.model_dump()
+def test_edited_connection(cid: str, x: ConnectionUpdate, request: Request):
     saved = connrow(cid)
-    if x.password is None:
+    if saved["protocol"] != x.protocol and x.cloud_folder and not (x.password or x.oauth_connection_id):
+        raise HTTPException(400, "Connect the new provider first.")
+    settings = connection_input(x, request, saved)
+    if not settings.get("password"):
         if (any(saved[k] != settings[k] for k in ("host", "protocol", "username", "path", "verify_tls")) or
                 saved["port"] != (x.port or DEFAULT_PORTS[x.protocol])):
             raise HTTPException(400, "Enter a password for the changed destination or security settings")
@@ -2852,6 +2928,18 @@ def notice_settings(provider: str, data: NoticeSettings):
         save_preference('notifications', CIPHER.encrypt(json.dumps(configs).encode()).decode())
     event('info', provider + ' settings updated')
     return {'status': 'saved'}
+
+
+@app.delete('/api/settings/notifications/{provider}')
+def clear_notice_settings(provider: str):
+    if provider not in notification_providers.PROVIDERS:
+        raise HTTPException(404, 'Unknown integration')
+    with NOTICE_LOCK:
+        configs = notification_config()
+        configs.pop(provider, None)
+        save_preference('notifications', CIPHER.encrypt(json.dumps(configs).encode()).decode())
+    event('info', provider + ' notification configuration cleared')
+    return {'status': 'cleared'}
 
 
 @app.put('/api/settings/notification-types')
