@@ -1,0 +1,12 @@
+.source-editor { gap: 18px; }
+.source-editor label { gap: 8px; }
+.source-editor .pair { gap: 14px; }
+.source-editor :is(.source-path, .source-share-link) { gap: 10px; }
+.source-editor .source-password > button { top: 29px; }
+.cloud-oauth-setup { display: grid; gap: 16px; }
+.cloud-oauth-setup label { display: grid; gap: 8px; }
+.cloud-oauth-setup p { margin: 0; line-height: 1.5; }
+.cloud-oauth-setup footer { display: flex; justify-content: flex-end; gap: 8px; }
+
+.source-editor .source-share-link { display: grid; justify-items: start; gap: 10px; }
+.source-editor .source-share-link > label { width: 100%; }

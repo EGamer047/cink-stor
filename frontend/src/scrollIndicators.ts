@@ -34,7 +34,7 @@ export function installScrollIndicators() {
         cues = document.createElement("div");
         cues.dataset.scrollIndicators = "";
         cues.setAttribute("aria-hidden","true");
-        cues.innerHTML = '<span class="scroll-cue-up">⌃</span><span class="scroll-cue-down">⌄</span>';
+        cues.innerHTML = '<span class="scroll-cue-up"><svg viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg></span><span class="scroll-cue-down"><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></span>';
         (el.closest("dialog:modal") || document.body).appendChild(cues);
         layer.set(el,cues);
         el.classList.add("has-scroll-cues");

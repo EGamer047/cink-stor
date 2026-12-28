@@ -13,8 +13,9 @@ from urllib.parse import urlencode, urlsplit
 import requests
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
 
-from .auth_routes import COOKIE
+from .auth_routes import COOKIE, owner_state
 
 router = APIRouter(prefix="/api/cloud/oauth")
 
@@ -46,10 +47,11 @@ _pending = {}
 _grants = {}
 
 
-def configuration(provider):
-    if provider not in PROVIDERS:
+def valid_origin(value):
+    """Only accept an HTTPS origin, with HTTP allowed on loopback for development."""
+    if not isinstance(value, str) or not value or len(value) > 512 or any(c.isspace() or ord(c) < 32 for c in value):
         return None
-    origin = os.getenv("CINK_PUBLIC_URL", "").rstrip("/")
+    origin = value.rstrip("/")
     try:
         parsed = urlsplit(origin)
         _ = parsed.port  # Validate malformed or out-of-range ports.
@@ -59,11 +61,88 @@ def configuration(provider):
     if (not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment
             or (parsed.scheme != "https" and not (local and parsed.scheme == "http"))):
         return None
-    client = os.getenv("CINK_" + provider.upper() + "_CLIENT_ID", "")
-    secret = os.getenv("CINK_" + provider.upper() + "_CLIENT_SECRET", "")
-    if not client or not secret:
+    if "\\" in origin or parsed.port == 0:
+        return None
+    return origin
+
+
+def env_managed(provider):
+    prefix = "CINK_" + provider.upper()
+    return bool(os.getenv(prefix + "_CLIENT_ID") or os.getenv(prefix + "_CLIENT_SECRET"))
+
+
+def stored_configuration(provider):
+    # Import lazily because main installs this router before the application lifespan.
+    from . import main
+    if not hasattr(main, "DB") or not hasattr(main, "CIPHER"):
+        return {}
+    encrypted = main.preference("cloud_oauth_app:" + provider, "")
+    if not encrypted:
+        return {}
+    try:
+        return json.loads(main.CIPHER.decrypt(encrypted.encode()).decode())
+    except (ValueError, TypeError, AttributeError, main.InvalidToken):
+        return {}
+
+
+def configuration(provider):
+    if provider not in PROVIDERS:
+        return None
+    stored = {} if env_managed(provider) else stored_configuration(provider)
+    origin = valid_origin(os.getenv("CINK_PUBLIC_URL") or stored.get("public_url", ""))
+    prefix = "CINK_" + provider.upper()
+    client = os.getenv(prefix + "_CLIENT_ID", "") if env_managed(provider) else stored.get("client_id", "")
+    secret = os.getenv(prefix + "_CLIENT_SECRET", "") if env_managed(provider) else stored.get("client_secret", "")
+    if not origin or not client or not secret:
         return None
     return origin, client, secret
+
+
+def require_admin(request):
+    from . import main
+    with main.db() as c:
+        state = owner_state(c, request.cookies.get(COOKIE))
+    if not state or state[1] != "session" or state[0]["role"] != "admin" or state[0]["must_change"]:
+        raise HTTPException(403, "Administrator access required.")
+
+
+class OAuthAppSetup(BaseModel):
+    public_url: str = Field(min_length=1, max_length=512)
+    client_id: str = Field(min_length=1, max_length=512)
+    client_secret: str = Field(min_length=1, max_length=4096)
+
+
+@router.get("/setup/{provider}")
+def setup_status(provider: str, request: Request):
+    require_admin(request)
+    if provider not in PROVIDERS:
+        raise HTTPException(404, "Unknown cloud provider.")
+    config = configuration(provider)
+    origin = config[0] if config else valid_origin(os.getenv("CINK_PUBLIC_URL", ""))
+    return {"configured": bool(config), "managed_by_env": env_managed(provider),
+            "public_url": origin or "", "client_id": config[1] if config else "",
+            "redirect_uri": f"{origin}/api/cloud/oauth/{provider}/callback" if origin else ""}
+
+
+@router.put("/setup/{provider}")
+def save_setup(provider: str, data: OAuthAppSetup, request: Request):
+    require_admin(request)
+    if provider not in PROVIDERS:
+        raise HTTPException(404, "Unknown cloud provider.")
+    if env_managed(provider):
+        raise HTTPException(409, "This OAuth application is managed through the server environment.")
+    origin = valid_origin(data.public_url)
+    if not origin or (os.getenv("CINK_PUBLIC_URL") and origin != valid_origin(os.getenv("CINK_PUBLIC_URL"))):
+        raise HTTPException(400, "Enter a valid HTTPS public origin, or a loopback HTTP origin.")
+    if any(not value.strip() or value != value.strip() or any(ord(c) < 32 for c in value)
+           for value in (data.client_id, data.client_secret)):
+        raise HTTPException(400, "Enter a valid client ID and secret.")
+    from . import main
+    payload = {"public_url": origin, "client_id": data.client_id, "client_secret": data.client_secret}
+    encrypted = main.CIPHER.encrypt(json.dumps(payload).encode()).decode()
+    main.save_preference("cloud_oauth_app:" + provider, encrypted)
+    return {"configured": True, "managed_by_env": False, "public_url": origin,
+            "client_id": data.client_id, "redirect_uri": f"{origin}/api/cloud/oauth/{provider}/callback"}
 
 
 def owner(request):

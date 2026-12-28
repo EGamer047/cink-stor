@@ -161,3 +161,19 @@ dialog.wait-dialog .wait-content { display: flex; align-items: center; gap: 14px
  width: 15px; height: 15px; border-radius: 50%; text-align: center; line-height: 13px;
 }
 .source-config-note code { overflow-wrap: anywhere; color: var(--ink); font-size: 12px; }
+
+/* Saved-source actions remain square and wrap together below the details when needed. */
+.source-card .source-row { gap: 12px; }
+.source-card .source-grow { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
+.source-card .source-actions { flex: 0 0 auto; width: auto; gap: 6px; flex-wrap: nowrap; }
+.source-card .source-actions > button {
+ display: inline-grid; place-items: center; flex: 0 0 36px;
+ width: 36px; min-width: 36px; height: 36px; padding: 7px;
+}
+.source-card .source-actions > button svg { width: 18px; height: 18px; }
+@media (max-width: 520px) {
+ .source-card .source-actions { flex: 0 0 calc(100% - 60px); margin-inline-start: 60px; }
+}
+@media (max-width: 340px) {
+ .source-card .source-actions { flex: 0 0 100%; margin-inline-start: 0; flex-wrap: wrap; }
+}
