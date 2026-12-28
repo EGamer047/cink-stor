@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.0.8.1",
+    "date": "2026-12-28",
+    "summary": "Simpler cloud account connections and improved workspace controls.",
+    "changes": {
+      "Cloud connections": [
+        "Connect Google Drive and OneDrive accounts through browser authorization and configure OAuth in administration settings.",
+        "Improve source connection guidance, actions and form spacing."
+      ],
+      "Workspace": [
+        "Show directional scroll indicators in nested dialogs.",
+        "Improve file transfer feedback, access controls and workspace navigation."
+      ]
+    }
+  },
+  {
     "version": "1.0.8.0",
     "date": "2026-12-27",
     "summary": "Expanded cloud synchronization, settings security and network controls, and refined workspace usability.",

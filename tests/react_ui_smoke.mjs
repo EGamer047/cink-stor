@@ -800,7 +800,7 @@ try {
   assert.ok(await evaluate("!!document.querySelector('.profile-theme-settings .theme-controls')"));
   await command("Page.navigate",{url:url+"/ui/settings#theme"});
   await wait(()=>evaluate("!!document.querySelector('.profile-theme-settings .theme-controls') && !!document.querySelector('.profile-role')"));
-  assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.8.0')"));
+  assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.8.1')"));
   assert.ok(await evaluate("!!document.querySelector('#profile-button .profile-avatar')"));
   await command("Page.navigate",{url:url+"/ui/sync"});
   await wait(()=>evaluate("!!document.querySelector('main .source-header-action')"));
