@@ -48,6 +48,21 @@ export function installScrollIndicators() {
       const rect = isRoot ? {top: 0, left: 0, right: innerWidth, bottom: innerHeight} : el.getBoundingClientRect();
       let top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
       let left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+      if (isRoot) {
+        // The document scrolls behind the workspace header and settings tabs.
+        // Keep the cue over the workspace content, below those visible controls.
+        const main = document.querySelector<HTMLElement>(".cink-react main");
+        if (main) {
+          const bounds = main.getBoundingClientRect(), style = getComputedStyle(main);
+          left = Math.max(left, bounds.left + parseFloat(style.paddingLeft || "0"));
+          right = Math.min(right, bounds.right - parseFloat(style.paddingRight || "0"));
+          for (const chrome of main.querySelectorAll<HTMLElement>(":scope > .workspace-header, .settings-sticky-nav")) {
+            const r = chrome.getBoundingClientRect();
+            if (r.width && r.height && r.top < bottom && r.bottom > top)
+              top = Math.max(top, r.bottom);
+          }
+        }
+      }
       // A nested scroller can be partially clipped by another scrolling container.
       for (let parent = el.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
         const style = getComputedStyle(parent);
@@ -57,6 +72,17 @@ export function installScrollIndicators() {
           if (style.overflowX !== "visible") { left = Math.max(left, bounds.left); right = Math.min(right, bounds.right); }
         }
         if (parent === modal) break;
+      }
+      if (!isRoot) {
+        // Sticky actions can occupy the bottom of a scrolling form. Their
+        // visible area is outside the usable scrollport for the direction cue.
+        for (const footer of el.querySelectorAll<HTMLElement>("footer")) {
+          if (getComputedStyle(footer).position !== "sticky") continue;
+          const r = footer.getBoundingClientRect();
+          // Form padding may remain below a sticky footer inside the scrollport.
+          if (r.width && r.height && r.top > top && r.top < bottom && r.bottom >= bottom - 32)
+            bottom = r.top;
+        }
       }
       if (height < 24 || el.scrollHeight <= height + 2 || bottom - top < 24 || right - left < 24 || !el.getClientRects().length) continue;
       seen.add(el);

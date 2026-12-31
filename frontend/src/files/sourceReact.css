@@ -141,7 +141,7 @@ dialog.wait-dialog .wait-content { display: flex; align-items: center; gap: 14px
  stroke-linecap: round; stroke-linejoin: round;
 }
 @media(min-width:601px) {
- .react-modal .source-editor { margin-right: -18px; }
+ .react-modal .source-editor { margin-inline: 0; min-width: 0; }
 }
 
 /* Connection testing and configuration guidance. */

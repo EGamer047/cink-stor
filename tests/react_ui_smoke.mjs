@@ -464,6 +464,16 @@ try {
   await wait(()=>evaluate("[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent==='Save job')"));
   await evaluate("[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='Advanced setting').click()");
   await wait(()=>evaluate("!!document.querySelector('[aria-label=\"Sync job name\"]')"));
+  assert.ok(await evaluate(`(()=>{
+    const dialog=document.querySelector('.sync-editor-dialog[open]'), form=dialog.querySelector('form.job-editor');
+    const footer=dialog.querySelector('.sync-editor-footer'), submit=footer.querySelector('[type=submit]');
+    for(const position of [0,form.scrollHeight/2,form.scrollHeight]){
+      form.scrollTop=position;
+      if(form.getBoundingClientRect().bottom>footer.getBoundingClientRect().top+1) return false;
+    }
+    form.scrollTop=0;
+    return submit.form===form && footer.getBoundingClientRect().bottom<=dialog.getBoundingClientRect().bottom;
+  })()`),"Sync actions must remain outside the scrolling form and submit it");
   assert.equal(await evaluate("[...document.querySelectorAll('label.switch')].find(l=>l.textContent.includes('Verify transferred files'))?.querySelector('input').checked"),false,"Advanced form preserves guided verification");
   await evaluate("(()=>{const input=document.querySelector('[aria-label=\"Sync job name\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Smoke job');input.dispatchEvent(new Event('input',{bubbles:true}));})()");
   for(const [label,name] of [["Source directory","source"],["Destination directory","destination"]]){
@@ -800,7 +810,7 @@ try {
   assert.ok(await evaluate("!!document.querySelector('.profile-theme-settings .theme-controls')"));
   await command("Page.navigate",{url:url+"/ui/settings#theme"});
   await wait(()=>evaluate("!!document.querySelector('.profile-theme-settings .theme-controls') && !!document.querySelector('.profile-role')"));
-  assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.8.1')"));
+  assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.8.2')"));
   assert.ok(await evaluate("!!document.querySelector('#profile-button .profile-avatar')"));
   await command("Page.navigate",{url:url+"/ui/sync"});
   await wait(()=>evaluate("!!document.querySelector('main .source-header-action')"));

@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.0.8.2",
+    "date": "2026-12-31",
+    "summary": "Improved sync form layout and portable file handling.",
+    "changes": {
+      "Workspace": [
+        "Keep sync editor actions below the scrolling form without overlapping its content.",
+        "Improve scroll cue positioning and form spacing."
+      ],
+      "Storage": [
+        "Improve portable filename handling and WebDAV browsing and transfer error handling."
+      ]
+    }
+  },
+  {
     "version": "1.0.8.1",
     "date": "2026-12-28",
     "summary": "Simpler cloud account connections and improved workspace controls.",

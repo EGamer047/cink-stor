@@ -15,8 +15,9 @@
 /* The form owns scrolling. Let its scrollbar use the dialog's end padding. */
 .react-modal:has(> .directory-form) > .directory-form {
   --directory-scroll-space:18px;
-  margin-inline-end:calc(-1 * var(--directory-scroll-space));
-  scrollbar-gutter:stable;
+  margin-inline:0;
+  min-width:0;
+  scrollbar-gutter:auto;
 }
 .react-modal:has(> .directory-form) > .directory-form::-webkit-scrollbar {width:var(--directory-scroll-space)}
 .react-modal:has(> .directory-form) > .directory-form::-webkit-scrollbar-thumb {
@@ -49,5 +50,5 @@
 .directory-path .directory-icon, .directory-folder-list .directory-icon { width: 24px; height: 24px; flex-basis: 24px; }
 
 .react-modal .directory-form > small.info-note {margin-bottom:-15px}
-.react-modal div.directory-form > footer {margin-inline-end:18px}
+.react-modal div.directory-form > footer {margin-inline-end:0}
 .react-modal div.directory-form > p {margin-bottom:-15px}

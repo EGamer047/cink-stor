@@ -285,3 +285,23 @@ html[data-cink-theme] .cink-react .workspace-header #menu {border-radius:5px}
 [data-scroll-indicators] span[hidden] { display: none; }
 .scroll-cue-up { top: 0; background: linear-gradient(color-mix(in srgb,var(--card, var(--cink-card)) 96%,transparent),transparent); }
 .scroll-cue-down { bottom: 0; background: linear-gradient(transparent,color-mix(in srgb,var(--card, var(--cink-card)) 96%,transparent)); }
+
+/* Scroll cues are positioned over content and do not consume a scrollbar lane. */
+dialog:is(.react-modal,.dashboard-dialog) :is(form,.dashboard-dialog-body) {
+  min-width: 0;
+  box-sizing: border-box;
+  scrollbar-gutter: auto;
+}
+dialog:is(.react-modal,.dashboard-dialog) :is(form,.dashboard-dialog-body) > * {
+  min-width: 0;
+}
+dialog:is(.react-modal,.dashboard-dialog) :is(form,.dashboard-dialog-body).has-scroll-cues {
+  scroll-padding-block: 24px;
+}
+dialog.dashboard-dialog.sync-editor-dialog .sync-mode-card {
+  grid-template-columns: 16px 26px minmax(0,1fr);
+  align-items: start;
+}
+dialog.dashboard-dialog.sync-editor-dialog .sync-mode-card input { grid-column: 1; grid-row: 1; }
+dialog.dashboard-dialog.sync-editor-dialog .sync-mode-card svg { grid-column: 2; grid-row: 1; }
+dialog.dashboard-dialog.sync-editor-dialog .sync-mode-card span { grid-column: 3; grid-row: 1; min-width: 0; }
