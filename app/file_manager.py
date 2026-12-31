@@ -370,10 +370,15 @@ class RemoteFiles:
             with smbclient.open_file(r.smb_path(path), mode="xb", **r.smb_options()) as output:
                 shutil.copyfileobj(source, output, 1024 * 1024)
         else:
-            response = r.session.put(self.url(path), data=source, headers={"If-None-Match": "*"},
-                                     timeout=(30, 180), allow_redirects=False)
-            if response.status_code not in (200, 201, 204):
-                raise HTTPException(409, "The remote file could not be uploaded.")
+            from .remote_write import RemoteWriter, RemoteSyncError
+            # Staged streams are seekable. Share sync's verified WebDAV PUT fallback.
+            start = source.tell()
+            size = source.seek(0, 2) - start
+            source.seek(start)
+            try:
+                RemoteWriter(r).upload(self.relative(path), source, size)
+            except RemoteSyncError as exc:
+                raise HTTPException(409, str(exc)) from None
 
     def rename(self, path, target):
         self.require_writable()
@@ -525,6 +530,8 @@ def transfer_tree(src, source, dst, target, item, manifest, verify_only=False, p
                     progress.advance(size)
             phase("Verifying source" if verify_only else "Reading source")
             src.download(source, ProgressWriter(data, advance) if progress else data)
+            if item.get("size") is not None and data.tell() != item["size"]:
+                raise HTTPException(409, "Source size changed or read was incomplete. Retry the transfer.")
             checksum = digest(data)
             manifest[source] = checksum
             if not verify_only:
