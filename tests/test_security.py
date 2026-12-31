@@ -23,6 +23,9 @@ class Security(unittest.TestCase):
         for target, allowed in [
             ("https://nw33.seedr.cc/object?signature=fixture", True),
             ("https://rd8.seedr.cc/object?signature=fixture", True),
+            ("https://de20.seedr.cc/object?signature=fixture", True),
+            ("https://de20.seedr.cc.other.invalid/object", False),
+            ("https://de20.seedr.cc:8443/object", False),
             ("https://rd8.seedr.cc.other.invalid/object", False),
             ("https://rd8.seedr.cc:8443/object", False),
             ("http://nw33.seedr.cc/object", False),

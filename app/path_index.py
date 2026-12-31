@@ -23,6 +23,9 @@ class PathIndex:
     def add(self, path):
         self.db.execute("INSERT OR IGNORE INTO paths VALUES (?)", (path,))
 
+    def add_unique(self, path):
+        return self.db.execute("INSERT OR IGNORE INTO paths VALUES (?)", (path,)).rowcount == 1
+
     def __contains__(self, path):
         return self.db.execute("SELECT 1 FROM paths WHERE path = ?", (path,)).fetchone() is not None
 

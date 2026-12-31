@@ -49,6 +49,27 @@ class WebDAVBrowsing(unittest.TestCase):
                 with remote.webdav_file("file", offset=5):
                     pass
 
+    def test_404_refreshes_listing_and_retries_with_range(self):
+        xml = '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/Root/a%20b</d:href></d:response></d:multistatus>'
+        remote = self.remote(xml)
+        remote.session.get.side_effect = [
+            self.file_response(404),
+            self.file_response(206, **{"Content-Range": "bytes 5-9/10"}),
+        ]
+        with remote.webdav_file("Root/a b", offset=5) as response:
+            self.assertEqual(response.status_code, 206)
+        self.assertEqual(remote.session.get.call_args.args[0], "https://example.org:443/Root/a%20b")
+        self.assertEqual(remote.session.get.call_args.kwargs["headers"], {"Range": "bytes=5-"})
+
+    def test_404_never_follows_cross_origin_listing(self):
+        xml = '<d:multistatus xmlns:d="DAV:"><d:response><d:href>https://evil.example/Root/file</d:href></d:response></d:multistatus>'
+        remote = self.remote(xml)
+        remote.session.get.return_value = self.file_response(404)
+        with self.assertRaisesRegex(main.DownloadError, "no longer listed"):
+            with remote.webdav_file("Root/file"):
+                pass
+        self.assertEqual(remote.session.get.call_count, 1)
+
     def remote(self, xml):
         remote = main.Remote({"protocol": "webdav", "host": "example.org", "path": "/"})
         remote.base = "https://example.org:443/"
@@ -110,8 +131,7 @@ class WebDAVBrowsing(unittest.TestCase):
 class WebDAVSyncNames(unittest.TestCase):
     setUp = foundation.Foundation.setUp
 
-    @unittest.skipIf(os.name == "nt", "Windows cannot store literal colons in file names")
-    def test_sync_and_mirror_preserve_colons_on_posix(self):
+    def test_sync_uses_portable_names_and_preserves_mirror_extras(self):
         class RemoteFixture:
             def __init__(self, settings):
                 self.c = settings
@@ -126,15 +146,16 @@ class WebDAVSyncNames(unittest.TestCase):
             cid = request("POST", "/api/connections", json=dict(name="test", protocol="webdav",
                 host="example.org", username="reader", password="test")).json()["id"]
             target = self.mount / "target"; target.mkdir()
-            (target / "old: 1").write_bytes(b"recover")
+            (target / "old 1").write_bytes(b"recover")
             jid = request("POST", "/api/jobs", json=dict(name="test", source_connection=cid,
                 dest_mount="media", dest_path="target", delete_extras=True)).json()["id"]
             with patch.object(main, "Remote", RemoteFixture), patch.object(main, "remote_identity", return_value=None):
                 result = main.run_job(jid)
             self.assertEqual(result["status"], "success", list(result["logs"]))
-            self.assertEqual((target / "Season: 1" / "episode: 2.mkv").read_bytes(), b"abc")
-            self.assertFalse((target / "old: 1").exists())
-            self.assertEqual((target / ".cink-trash" / result["run_id"] / "old: 1").read_bytes(), b"recover")
+            from app.portable_names import portable_name
+            self.assertEqual((target / portable_name("Season: 1") / portable_name("episode: 2.mkv")).read_bytes(), b"abc")
+            self.assertEqual((target / "old 1").read_bytes(), b"recover")
+            self.assertIn("Mirror removals skipped", "\n".join(result["logs"]))
 
     def test_errors_are_specific_and_do_not_disclose_urls(self):
         response = requests.Response(); response.status_code = 404

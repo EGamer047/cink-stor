@@ -155,6 +155,7 @@ dialog.dashboard-dialog .run-speed-tooltip{position:fixed;z-index:10;pointer-eve
 .sync-editor-dialog .sync-mode-card small{display:block;margin-top:4px}
 .sync-editor-dialog select{min-height:40px;line-height:1.5;padding-top:8px;padding-bottom:8px}
 .sync-editor-footer{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:10px;background:var(--card);border-top:1px solid var(--edge);padding:12px 0;z-index:2}
+.sync-editor-dialog > .sync-editor-footer{position:static;flex:none;flex-wrap:wrap;padding:12px 0 0}
 @media(max-width:520px){.sync-editor-dialog .sync-mode-options{grid-template-columns:1fr}}
 
 dialog.dashboard-dialog .detail-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -284,9 +285,9 @@ dialog.dashboard-dialog .progress-content .transfer-bar.moving>span::after{anima
 /* Job details keep related controls close and leave room beside the scrollbar. */
 dialog.dashboard-dialog.job-detail-dialog{padding-right:16px}
 dialog.dashboard-dialog.job-detail-dialog[open]{display:flex;flex-direction:column}
-dialog.dashboard-dialog.job-detail-dialog>header{margin-bottom:8px;padding-right:0;margin-right:-5px}
+dialog.dashboard-dialog.job-detail-dialog>header{margin-bottom:8px;padding-right:0;margin-right:0}
 dialog.dashboard-dialog.job-detail-dialog .dashboard-dialog-body{
- display:block;min-height:0;overflow:auto;margin-right:-8px;padding-right:16px;scrollbar-gutter:stable;
+ display:block;min-height:0;overflow:auto;margin-right:0;padding:0 0 12px;scrollbar-gutter:auto;
 }
 dialog.dashboard-dialog.job-detail-dialog .job-detail-info{margin:4px 0 12px}
 dialog.dashboard-dialog.job-detail-dialog .job-detail-info + h2,
@@ -414,7 +415,7 @@ html .cink-react .jobs-table .action-group .icon-action {
 
 /* Use the dialog's right inset for progress content on narrow screens. */
 @media (max-width: 600px) {
- dialog.live-progress-dialog .dashboard-dialog-body { margin-right: -20px; }
+ dialog.live-progress-dialog .dashboard-dialog-body { margin-right: 0; }
 }
 
 /* Run details use one scrolling body so directional cues stay inside the dialog. */

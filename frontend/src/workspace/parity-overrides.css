@@ -92,14 +92,17 @@ dialog.dashboard-dialog.job-detail-dialog .detail-actions button {
 }
 .workspace-search-results li a > span:last-child { min-width: 0; }
 
-/* Let the scrollbar occupy the dialog's outer padding while keeping the form gutters even. */
+/* Scroll cues overlay the form, so keep the dialog's content inset intact. */
 .sync-editor-dialog {
   --editor-scroll-space:18px;
 }
 .sync-editor-dialog>form.job-editor {
-  padding:4px 0 0;
-  margin-inline-end:calc(-1 * var(--editor-scroll-space));
-  scrollbar-gutter:stable;
+  padding:4px 0 12px;
+  margin-inline:0;
+  min-width:0;
+  width:100%;
+  box-sizing:border-box;
+  scrollbar-gutter:auto;
   row-gap:6.5px;
 }
 .sync-editor-dialog .sync-mode-options {padding-bottom:2px}

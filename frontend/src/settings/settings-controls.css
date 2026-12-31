@@ -29,7 +29,7 @@
 .role-editor > label { font-weight: 600; }
 .react-modal .role-editor > label > input:not([type=checkbox]) { margin-top: 10px; }
 @media (min-width: 601px) {
-  .react-modal:has(.role-editor) .role-editor { margin-right: -22px; }
+  .react-modal:has(.role-editor) .role-editor { margin-inline: 0; min-width: 0; }
 }
 .role-editor > .info-note { margin: 0; }
 .role-permission-scroll { max-height: 54vh; overflow: auto; overscroll-behavior: contain; padding: 2px 5px 4px 2px; }

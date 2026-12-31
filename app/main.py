@@ -47,6 +47,7 @@ from starlette.concurrency import run_in_threadpool
 from .config import load_config, credential_key
 from . import storage
 from .path_index import PathIndex
+from .portable_names import portable_path, comparison_key
 from . import mirror_guard
 from . import dashboard, metrics, log_retention, avatars
 from . import backups, backup_crypto
@@ -483,6 +484,8 @@ def remote_identity(remote, path):
             timeout=45, allow_redirects=False)
         if response.status_code in (405, 501):
             return None
+        if response.status_code == 404:
+            raise DownloadError("WebDAV source file is no longer available (HTTP 404). Refresh the source and retry.")
         if response.status_code != 207:
             response.raise_for_status()
             return None
@@ -663,7 +666,7 @@ async def lifespan(app):
         EVENT_MONITOR.retain(set())
 
 
-app = FastAPI(title="Cink Stor", version="1.0.8.1", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="Cink Stor", version="1.0.8.2", lifespan=lifespan, docs_url=None, redoc_url=None)
 
 
 @app.middleware("http")
@@ -1068,9 +1071,38 @@ class Remote:
             raise WebDAVListingError("The server omitted the requested folder from its WebDAV listing. Check the endpoint and folder permissions.")
         return out
 
+    def refreshed_webdav_url(self, url):
+        """Resolve a still-listed file using the server's own encoded href."""
+        expected = urlsplit(url)
+        parent = url.rsplit("/", 1)[0] + "/"
+        with self.session.request("PROPFIND", parent, headers={"Depth": "1"},
+                                  timeout=45, allow_redirects=False) as response:
+            if response.status_code == 404:
+                raise DownloadError("WebDAV source folder no longer exists. Refresh the source and retry.")
+            if response.status_code != 207:
+                raise DownloadError("WebDAV could not refresh the source listing after HTTP 404.")
+            try:
+                root = ET.fromstring(response.content)
+            except ET.ParseError:
+                raise DownloadError("WebDAV returned an invalid source listing after HTTP 404.") from None
+        for node in root.findall("{DAV:}response"):
+            href = node.findtext("{DAV:}href") or ""
+            candidate = urljoin(parent, href)
+            target = urlsplit(candidate)
+            if (target.scheme != "https" or target.hostname != expected.hostname
+                    or (target.port or 443) != (expected.port or 443)
+                    or target.username is not None or target.query or target.fragment
+                    or "\\" in candidate):
+                continue
+            if unquote(target.path) == unquote(expected.path):
+                return candidate
+        raise DownloadError("WebDAV file is no longer listed (HTTP 404). Refresh the source and retry.")
+
     @contextmanager
     def webdav_file(self, path, sample=False, offset=0):
         url = self.base.rstrip("/") + "/" + quote(path.strip("/"))
+        original_url = url
+        refreshed = False
         origin = urlsplit(self.base)
         headers = {"Range": "bytes=0-0"} if sample else ({"Range": f"bytes={offset}-"} if offset else {})
         # A separate session keeps Basic auth, cookies and netrc off CDN requests.
@@ -1081,6 +1113,11 @@ class Remote:
             for _ in range(5):
                 with client.get(url, headers=headers, stream=True, timeout=(30, 180),
                                 allow_redirects=False) as response:
+                    if response.status_code == 404 and not refreshed:
+                        url = self.refreshed_webdav_url(original_url)
+                        client = self.session
+                        refreshed = True
+                        continue
                     if offset and not response.is_redirect and response.status_code in (200, 416):
                         raise ResumeUnsupported("WebDAV server did not honor the requested range.")
                     if offset and not response.is_redirect and (response.status_code != 206 or not re.fullmatch(
@@ -1090,6 +1127,8 @@ class Remote:
                         yield response
                         return
                     if not response.is_redirect:
+                        if response.status_code == 404:
+                            raise DownloadError("WebDAV file still returns HTTP 404 after refreshing its listing. Check the source file.")
                         raise DownloadError(f"WebDAV file request returned HTTP {response.status_code}.")
                     url = urljoin(url, response.headers["Location"])
                     target = urlsplit(url)
@@ -1104,7 +1143,7 @@ class Remote:
                         if separator:
                             approved[source.strip().lower()]={h.strip().lower() for h in hosts.split(",") if h.strip()}
                     seedr=(origin.hostname=="dav.seedr.cc" and
-                           re.fullmatch(r"(?:nw|rd)[0-9]+\.seedr\.cc",target.hostname or ""))
+                           re.fullmatch(r"(?:nw|rd|de)[0-9]+\.seedr\.cc",target.hostname or ""))
                     if ((origin.port or 443)!=443 or (target.port or 443)!=443 or
                             not (seedr or target.hostname in approved.get(origin.hostname,set()))):
                         host=target.hostname or "unknown"
@@ -1309,6 +1348,7 @@ def _run_job(jid, analyze, retry_path, cancel):
     remote = None
     counts.update(removed=0, planned_removals=0, planned_folders=0, created_folders=0)
     seen = None
+    destination_index = None
     acquired = False
     status = "error"
     try:
@@ -1338,8 +1378,10 @@ def _run_job(jid, analyze, retry_path, cancel):
                 localroot=safe_path(j['source_mount'],j['source_path'])
             else: remote=Remote(connrow(j['source_connection'])); remote.open()
             webdav_colons = bool(remote and remote.c["protocol"] == "webdav" and os.name != "nt")
+            destination_index = PathIndex()
+            names_rewritten = False
             def destination_path(relative, must=False):
-                return contained(root, relative, must, allow_colon=webdav_colons)
+                return contained(root, portable_path(relative), must)
             progress.update(phase="Verifying")
             # Keep the plan on disk so large trees do not require a list of every file.
             with tempfile.TemporaryFile(mode="w+t", encoding="utf8") as plan_file:
@@ -1354,7 +1396,7 @@ def _run_job(jid, analyze, retry_path, cancel):
                     plan_file.write(json.dumps([relative, directory, size, mtime]) + "\n")
 
                 def scan(rel=""):
-                    nonlocal retry_found, source_files
+                    nonlocal retry_found, source_files, names_rewritten
                     if cancel.is_set():
                         return
                     try:
@@ -1362,18 +1404,16 @@ def _run_job(jid, analyze, retry_path, cancel):
                             entries = remote.list(posixpath.join(j["source_path"], rel).strip("/"))
                         else:
                             def local_entries():
-                                for item in contained(localroot, rel).iterdir():
+                                for item in contained(localroot, rel, allow_colon=True).iterdir():
                                     relative = "/".join(filter(None, (rel, item.name)))
-                                    item = contained(localroot, relative)
+                                    item = contained(localroot, relative, allow_colon=True)
                                     info = item.stat()
                                     yield item.name, item.is_dir(), info.st_size, info.st_mtime
                             entries = local_entries()
                         for name, isdir, size, mtime in entries:
                             if cancel.is_set():
                                 return
-                            if ":" in name and remote and remote.c["protocol"] == "webdav" and not webdav_colons:
-                                raise DownloadError("This destination cannot safely store a colon in a file or folder name.")
-                            component(name, allow_colon=webdav_colons)
+                            component(name, allow_colon=True)
                             relative = "/".join(filter(None, (rel, name)))
                             if retry_path and relative != retry_path and not retry_path.startswith(relative + "/"):
                                 continue
@@ -1383,14 +1423,25 @@ def _run_job(jid, analyze, retry_path, cancel):
                                 if not isdir:
                                     progress.decision(relative, "skip", "Excluded by path patterns or hidden-file rules.")
                                 continue
+                            target_relative = portable_path(relative)
+                            if not destination_index.add_unique(comparison_key(target_relative)):
+                                raise DownloadError("Source names collide on the destination. Rename the conflicting entries before syncing.")
+                            if target_relative != relative:
+                                names_rewritten = True
+                                logs.append(f"Portable destination name: {relative} -> {target_relative}")
                             destination = destination_path(relative)
+                            if target_relative != relative and destination.exists() and not isdir:
+                                with db() as c:
+                                    tracked = c.execute("SELECT 1 FROM state WHERE job_id=? AND path=?", (jid, relative)).fetchone()
+                                if not tracked:
+                                    raise DownloadError("A portable destination name already exists without a matching sync record. Rename it before syncing.")
                             progress.discover(relative, isdir, size)
                             if j["delete_extras"]:
-                                seen.add(os.path.normcase(relative))
+                                seen.add(os.path.normcase(target_relative))
                             if destination.exists() and destination.is_dir() != isdir:
                                 raise ValueError("File and folder collision")
                             if isdir:
-                                if localroot and contained(localroot, relative).samefile(root):
+                                if localroot and contained(localroot, relative, allow_colon=True).samefile(root):
                                     raise ValueError("Source contains destination alias")
                                 if not destination.exists():
                                     progress.decision(relative, "folder", "Destination folder is missing.")
@@ -1407,7 +1458,7 @@ def _run_job(jid, analyze, retry_path, cancel):
                                 source_files += 1
                                 if retry_path == relative:
                                     retry_found = True
-                                source = contained(localroot, relative) if localroot else None
+                                source = contained(localroot, relative, allow_colon=True) if localroot else None
                                 if file_needs_transfer(destination, size, mtime, source, cancel, j["verify_contents"]):
                                     progress.decision(relative, "update" if destination.exists() else "create",
                                                       "Destination differs." if destination.exists() else "Destination file is missing.")
@@ -1473,7 +1524,7 @@ def _run_job(jid, analyze, retry_path, cancel):
                                 remote.close()
                                 remote.open()
                                 shared_remote_needs_reconnect = False
-                            source = contained(localroot, relative) if localroot else None
+                            source = contained(localroot, relative, allow_colon=True) if localroot else None
                             # Recheck the destination in case another process changed it after verification.
                             if not file_needs_transfer(destination, size, mtime, source, cancel, j["verify_contents"]):
                                 with counts_lock: counts["skipped"] += 1
@@ -1612,7 +1663,9 @@ def _run_job(jid, analyze, retry_path, cancel):
                                 pending.popleft().result()
                         while pending:
                             pending.popleft().result()
-            if j["delete_extras"] and not retry_path and not cancel.is_set() and not counts["errors"]:
+            if j["delete_extras"] and names_rewritten:
+                logs.append("Mirror removals skipped because portable destination names were used. Review renamed paths before removing anything.")
+            if j["delete_extras"] and not names_rewritten and not retry_path and not cancel.is_set() and not counts["errors"]:
                 # Spool the complete removal plan before applying safety guards.
                 with tempfile.TemporaryFile(mode="w+t", encoding="utf8") as removal_plan:
                     for rel, snapshot in storage.candidates(root, j, seen, cancel, source=localroot,
@@ -1665,6 +1718,8 @@ def _run_job(jid, analyze, retry_path, cancel):
                     else 'Operation failed. Check paths, permissions and connection settings.')
     except Exception as e: status='error'; counts['errors']+=1; logs.append('Operation failed. Check paths, permissions and connection settings.')
     finally:
+        if destination_index is not None:
+            destination_index.close()
         if seen is not None:
             try:
                 seen.close()
@@ -2121,7 +2176,7 @@ def browse_connection(x: ConnectionUpdate, request: Request, path: str = "", con
         with db() as c:
             return {"items": [{"name": name, "is_directory": directory}
                               for name, directory, _, _ in entries if directory and
-                              resource_access.remote_settings_allowed(c, settings, fm.child(path, name))]}
+                              resource_access.remote_settings_allowed(c, settings, fm.child(path, name, settings["protocol"] == "webdav"))]}
     except Exception as exc:
         raise HTTPException(400, browse_failure(exc, settings["protocol"])) from None
     finally:
@@ -2276,7 +2331,7 @@ def remote_files(cid: str, path: str = ""):
         with db() as c:
             return {"items": [{"name": name, "is_directory": directory, "size": size, "modified": mtime}
                               for name, directory, size, mtime in entries
-                              if resource_access.allowed(c, MOUNTS, "remote", cid, fm.child(path, name))]}
+                              if resource_access.allowed(c, MOUNTS, "remote", cid, fm.child(path, name, settings["protocol"] == "webdav"))]}
     except Exception as exc:
         raise HTTPException(400, browse_failure(exc, settings["protocol"])) from None
     finally:
@@ -3457,7 +3512,9 @@ def file_action(action:Literal['copy','move','rename','delete','mkdir'],b:Action
 
 @contextmanager
 def file_store(location):
-    path = fm.relative(location.path)
+    settings = connrow(location.id) if location.kind == "remote" else None
+    webdav = bool(settings and settings["protocol"] == "webdav")
+    path = fm.relative(location.path, webdav)
     with db() as c:
         resource_access.require(c, MOUNTS, location.kind, location.id, path)
     if location.kind == "local":
@@ -3465,19 +3522,19 @@ def file_store(location):
         contained(root, path)
         yield fm.Local(root)
     else:
-        remote = Remote(connrow(location.id))
+        remote = Remote(settings)
         try:
             remote.open()
             store = fm.RemoteFiles(remote)
             # Resolve each component through listings, which reject links and special files.
             parent = ""
-            for part in fm.validate_path(path).parts:
+            for part in path.split("/") if path else ():
                 entry = next((item for item in store.list(parent) if item["name"] == part), None)
                 if entry is None:
                     raise HTTPException(404, "Remote path not found.")
                 if entry.get("unsupported"):
                     raise HTTPException(403, "Unsupported remote item.")
-                parent = fm.child(parent, part)
+                parent = fm.child(parent, part, webdav)
             yield store
         finally:
             remote.close()
@@ -3499,9 +3556,10 @@ def file_manager_list(kind: Literal["local", "remote"], id: str, path: str = "")
     location = fm.FileLocation(kind=kind, id=id, path=path)
     try:
         with file_store(location) as store:
-            items = store.list(fm.relative(path))
+            webdav = isinstance(store, fm.RemoteFiles) and store.remote.c["protocol"] == "webdav"
+            items = store.list(fm.relative(path, webdav))
         with db() as c:
-            items = [i for i in items if resource_access.allowed(c, MOUNTS, kind, id, fm.child(path, i["name"]))]
+            items = [i for i in items if resource_access.allowed(c, MOUNTS, kind, id, fm.child(path, i["name"], webdav))]
         return {"items": sorted(items, key=lambda i: (not i["is_directory"], i["name"].casefold()))}
     except HTTPException:
         raise
@@ -3731,11 +3789,11 @@ def file_manager_properties(kind: Literal["local", "remote"], id: str, path: str
 @app.get("/api/file-manager/download")
 def file_manager_download(kind: Literal["local", "remote"], id: str, path: str):
     location = fm.FileLocation(kind=kind, id=id, path=path)
-    name = component(posixpath.basename(fm.relative(path)))
     directory = tempfile.TemporaryDirectory(prefix="cink-file-download-")
     try:
-        target = Path(directory.name) / name
+        target = Path(directory.name) / "download"
         with file_store(location) as store, target.open("xb") as output:
+            name = posixpath.basename(fm.store_relative(store, path))
             if fm.item_at(store, path)["is_directory"]:
                 raise HTTPException(400, "Choose a file to download.")
             store.download(path, output)

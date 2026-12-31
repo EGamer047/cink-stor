@@ -1,6 +1,6 @@
 import {canReadOptionalArea} from "../access";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Legacy API payloads contain heterogeneous fields. */
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Box, Button, Input, Stack, Text, Heading } from "@chakra-ui/react";
 import { apiRequest } from "../api";
@@ -24,6 +24,7 @@ function Select({label,value,options,onChange}:{label:string;value:string;option
   return <Box><Text mb="1">{label}</Text><select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>{options.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Box>;
 }
 export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row|null;initial?:GuideValues;onClose:()=>void;onSaved:()=>void;timezone?:string}) {
+  const formId=useId();
   const session=useWorkspaceSession();
  const role=session?.role;
   const canAddDirectory=role==="admin"||role==="network"||session?.permissions?.directories==="write";
@@ -126,7 +127,7 @@ export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row
   }
   return createPortal(<dialog aria-label={job?"Edit sync job":"New sync job"} ref={dialog} className="dashboard-dialog sync-editor-dialog" onCancel={onClose}>
     <header><Heading size="lg">{job?"Edit sync job":"New sync job"}</Heading><button type="button" aria-label="Close" onClick={onClose}><CloseIcon/></button></header>
-    <Stack as="form" className="job-editor" gap="3" onSubmit={save}>
+    <Stack as="form" id={formId} className="job-editor" gap="3" onSubmit={save}>
     {error&&<Text role="alert" color="fg.error">{error}</Text>}
     <section className="sync-mode-options"><h3>Sync direction</h3>{[["one_way","One-way sync","Copy changes from source to destination.","M5 12h14m-6-6 6 6-6 6"],["two_way","Two-way sync","Share changes between both folders.","M4 7h13l-3-3m3 3-3 3M20 17H7l3 3m-3-3 3-3"]].map(([value,title,description,path])=><label className="sync-mode-card" key={value}><input type="radio" name="sync_mode" checked={form.sync_mode===value} onChange={()=>update("sync_mode",value)}/><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><path d={path}/></svg><span><b>{title}</b><small>{description}</small></span></label>)}</section>
     <Box><Text mb="1">Sync job name</Text><Input aria-label="Sync job name" required placeholder="Weekly media backup" value={form.name} onChange={e=>update("name",e.target.value)}/></Box>
@@ -186,8 +187,9 @@ export function SyncEditor({job,initial,onClose,onSaved,timezone="UTC"}:{job:Row
       <div className="filter-rule-grid">{["extensions",...ruleKeys].map((k,i)=><Box className={i?"filter-rule-limit":"filter-extensions"} key={k}><Text>{["Extensions","Minimum size (MiB)","Maximum size (MiB)","Minimum age (minutes)","Maximum age (minutes)"][i]}</Text><Input aria-label={["Extensions","Minimum size (MiB)","Maximum size (MiB)","Minimum age (minutes)","Maximum age (minutes)"][i]} placeholder={i===0?"mp4, mkv":undefined} type={i===0?"text":"number"} min="0" step="any" value={form.file_rules[k]??""} onChange={e=>update("file_rules",{...form.file_rules,[k]:i===0?e.target.value:e.target.value===""?null:Number(e.target.value)})}/></Box>)}</div>
       <small className="info-note">Leave limits blank to include all sizes or ages. Files with unknown required metadata are skipped. Mirror applies these rules to destination-only files too.</small>
     </Stack></details>
-    <footer className="sync-editor-footer"><Button type="button" variant="outline" onClick={openTemplate}>Save as template</Button><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button className="primary" type="submit" disabled={busy}>Save sync job</Button></footer>
-  </Stack>{templateOpen&&<Modal title="Save as template" onClose={closeTemplate}><form className="template-dialog-form" onSubmit={e=>{e.preventDefault();e.stopPropagation();void saveTemplate()}}>
+  </Stack>
+    <footer className="sync-editor-footer"><Button type="button" variant="outline" onClick={openTemplate}>Save as template</Button><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button className="primary" type="submit" form={formId} disabled={busy}>Save sync job</Button></footer>
+    {templateOpen&&<Modal title="Save as template" onClose={closeTemplate}><form className="template-dialog-form" onSubmit={e=>{e.preventDefault();e.stopPropagation();void saveTemplate()}}>
     <label>Template name<input autoFocus required maxLength={100} placeholder="e.g. Weekly media backup" value={templateName} onChange={e=>setTemplateName(e.target.value)}/></label>
     <p className="info-note">Save these sync settings and selected directories for future jobs.</p>
     {templateError&&<p role="alert">{templateError}</p>}

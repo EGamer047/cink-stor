@@ -199,12 +199,14 @@ def update_text(store, path, content, revision):
                 pass
 
 
-def relative(path):
-    return "/".join(validate_path(path).parts)
+def relative(path, allow_colon=False):
+    if path.startswith("/"):
+        raise HTTPException(400, "Use a relative path")
+    return "/".join(validate_path(path, remote=allow_colon, allow_colon=allow_colon).parts)
 
 
-def child(path, name):
-    return posixpath.join(relative(path), component(name))
+def child(path, name, allow_colon=False):
+    return posixpath.join(relative(path, allow_colon), component(name, allow_colon=allow_colon))
 
 
 class Local:
@@ -292,20 +294,23 @@ class RemoteFiles:
     def __init__(self, remote):
         self.remote = remote
 
+    def relative(self, path):
+        return relative(path, self.remote.c["protocol"] == "webdav")
+
     def require_writable(self):
         from .cloud_sources import PROVIDERS
         if self.remote.c["protocol"] in PROVIDERS:
             raise HTTPException(403, "Cloud sources are read-only in Cink Stor.")
 
     def full(self, path):
-        return posixpath.join(self.remote.base, relative(path))
+        return posixpath.join(self.remote.base, self.relative(path))
 
     def url(self, path):
-        return self.remote.base.rstrip("/") + "/" + quote(relative(path), safe="/")
+        return self.remote.base.rstrip("/") + "/" + quote(self.relative(path), safe="/")
 
     def list(self, path):
         return [{"name": n, "is_directory": d, "size": s, "modified": m, "unsupported": False}
-                for n, d, s, m in self.remote.list(relative(path))]
+                for n, d, s, m in self.remote.list(self.relative(path))]
 
     def exists(self, path):
         path = relative(path)
@@ -330,7 +335,7 @@ class RemoteFiles:
                 raise HTTPException(409, "The remote folder could not be created.")
 
     def download(self, path, output):
-        self.remote.download(relative(path), output)
+        self.remote.download(self.relative(path), output)
 
     def upload(self, path, source):
         self.require_writable()
@@ -414,8 +419,12 @@ class RemoteFiles:
                 raise HTTPException(409, "The remote item could not be deleted.")
 
 
+def store_relative(store, path):
+    return store.relative(path) if isinstance(store, RemoteFiles) else relative(path)
+
+
 def item_at(store, path):
-    parent, name = posixpath.split(relative(path))
+    parent, name = posixpath.split(store_relative(store, path))
     if not name:
         raise HTTPException(403, "Storage roots are protected.")
     item = next((i for i in store.list(parent) if i["name"] == name), None)
@@ -426,7 +435,7 @@ def item_at(store, path):
 
 def properties(store, path):
     item = item_at(store, path)
-    result = dict(item, path=relative(path))
+    result = dict(item, path=store_relative(store, path))
     details = None
     if isinstance(store, Local):
         details = contained(store.root, path).stat()
