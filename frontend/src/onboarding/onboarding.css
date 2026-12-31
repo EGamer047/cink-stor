@@ -89,13 +89,13 @@
 @media(max-width:870px){
  html .cink-react.cink-react.cink-react main > .workspace-header{grid-template-columns:40px minmax(0,1fr) repeat(6,40px)!important;grid-template-areas:"menu title search notifications theme profile logout help" "clock clock clock action action action action action"!important}
  html .cink-react.cink-react.cink-react main > .workspace-header > .cink-tour-help{grid-area:help!important;align-self:center;justify-self:center}
- html .cink-react.cink-react.cink-react main > .workspace-header .cink-tour-help > button{box-sizing:border-box;width:40px;height:40px;padding:9px;display:grid;place-items:center}
+ html .cink-react.cink-react.cink-react main > .workspace-header > .cink-tour-help > button{box-sizing:border-box;width:40px;height:40px;padding:9px;display:grid;place-items:center}
 }
 @media(max-width:600px){
  html .cink-react.cink-react.cink-react main > .workspace-header{grid-template-columns:repeat(6,minmax(0,1fr))!important;grid-template-areas:"menu title title title title title" "search notifications theme profile logout help" "clock clock clock action action action"!important}
 }
 @media(max-width:420px){
- html .cink-react.cink-react.cink-react main > .workspace-header .cink-tour-help > button{width:32px;height:32px;padding:6px}
+ html .cink-react.cink-react.cink-react main > .workspace-header > .cink-tour-help > button{width:32px;height:32px;padding:6px}
 }
 
 /* Keep the clock below the compact action row when all controls fit. */
@@ -110,7 +110,7 @@
  }
  html .cink-react.cink-react.cink-react main > .workspace-header > :is(#menu,#theme,#profile-button,#logout-button,button[aria-label="Global search"]),
  html .cink-react.cink-react.cink-react main > .workspace-header > .notice-anchor > #notification-button,
- html .cink-react.cink-react.cink-react main > .workspace-header .cink-tour-help > button{
+ html .cink-react.cink-react.cink-react main > .workspace-header > .cink-tour-help > button{
   width:32px!important;height:32px!important;min-width:32px!important;max-width:32px!important;max-height:32px!important;padding:4px!important;
  }
  html .cink-react.cink-react.cink-react main > .workspace-header > .source-header-action{

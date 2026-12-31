@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.0.8.3",
+    "date": "2027-01-01",
+    "summary": "Safer file transfers and more reliable access settings.",
+    "changes": {
+      "Storage": [
+        "Keep the original when a remote upload is cancelled before publication or its staged size is wrong.",
+        "Prevent incomplete reads from being saved as successful copies or moves.",
+        "Verify WebDAV uploads when a server saves a file but reports it missing.",
+        "Clear old failure entries when a retry confirms the destination already matches."
+      ],
+      "Workspace": [
+        "Remove deleted accounts from access lists while keeping restrictions in place.",
+        "Return keyboard focus to the notification bell and show the full tutorial menu target on small screens."
+      ]
+    }
+  },
+  {
     "version": "1.0.8.2",
     "date": "2026-12-31",
     "summary": "Improved sync form layout and portable file handling.",

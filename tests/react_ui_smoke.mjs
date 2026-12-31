@@ -581,11 +581,21 @@ try {
   await command("Page.navigate",{url:url+"/ui/dashboard"});
   await wait(()=>evaluate("!!document.querySelector('#network-chart [data-chart-tip]')"));
   await evaluate("(async()=>{const h={'Content-Type':'application/json','X-Cink-Request':'1'},m=(await (await fetch('/api/mounts')).json())[0];for(let i=0;i<6;i++){const r=await fetch('/api/directories',{method:'POST',headers:h,body:JSON.stringify({name:'Scroll fixture '+i,mount:m.id,path:'scroll-'+i})});if(!r.ok)throw Error('Scroll fixture failed')}})()");
+  await evaluate("document.querySelector('#notification-button').focus()");
+  await command("Input.dispatchKeyEvent",{type:"keyDown",key:"Enter",code:"Enter",text:"\r",windowsVirtualKeyCode:13});
+  await command("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+  await wait(()=>evaluate("document.activeElement?.getAttribute('aria-label')==='Close notifications'"));
+  await command("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  await command("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  await wait(()=>evaluate("!document.querySelector('#notification-menu')"));
+  assert.equal(await evaluate("document.activeElement.id"),"notification-button");
   for(const width of [543,390,360]){
     await command("Emulation.setDeviceMetricsOverride",{width,height:850,deviceScaleFactor:1,mobile:false});
     await openTools();
     const search=await evaluate("(()=>{const b=document.querySelector('[aria-label=\"Global search\"]'),r=b.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}})()");
     assert.ok(search.width>=28&&search.left>=0&&search.right<=width,"Search outside viewport at "+width+": "+JSON.stringify(search));
+    assert.ok(await evaluate("(()=>{const b=document.querySelector('.cink-tour-help button');return b.clientWidth>0&&b.scrollWidth<=b.clientWidth+1})()"),
+      "Tutorial menu label overflows its focus target at "+width);
   }
   await openTools();
   await evaluate("document.querySelector('[aria-label=\"Global search\"]').click()");
@@ -810,7 +820,7 @@ try {
   assert.ok(await evaluate("!!document.querySelector('.profile-theme-settings .theme-controls')"));
   await command("Page.navigate",{url:url+"/ui/settings#theme"});
   await wait(()=>evaluate("!!document.querySelector('.profile-theme-settings .theme-controls') && !!document.querySelector('.profile-role')"));
-  assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.8.2')"));
+  assert.ok(await evaluate("document.querySelector('aside footer')?.textContent.includes('Cink Stor v1.0.8.3')"));
   assert.ok(await evaluate("!!document.querySelector('#profile-button .profile-avatar')"));
   await command("Page.navigate",{url:url+"/ui/sync"});
   await wait(()=>evaluate("!!document.querySelector('main .source-header-action')"));
