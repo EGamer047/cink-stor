@@ -1,9 +1,29 @@
 """SQLite storage shared by HTTP handlers and background workers."""
+import json
 import sqlite3
 import time
 from contextlib import contextmanager
 
 SCHEMA_VERSION = 30
+
+
+def prune_deleted_grants(connection):
+    """Keep restricted policies intact, even when no individual grants remain."""
+    accounts = {row[0] for row in connection.execute("SELECT id FROM owner")}
+    for table in ("job_access", "resource_access"):
+        for key, raw in connection.execute(f"SELECT rowid, users FROM {table}"):
+            try:
+                users = json.loads(raw)
+            except (ValueError, TypeError):
+                continue
+            if not isinstance(users, list) or any(type(uid) is not int for uid in users):
+                continue
+            retained = [uid for uid in users if uid in accounts]
+            if retained != users:
+                connection.execute(f"UPDATE {table} SET users=? WHERE rowid=?",
+                                   (json.dumps(retained), key))
+
+
 TABLES = (
     "CREATE TABLE IF NOT EXISTS connections(id TEXT PRIMARY KEY,name TEXT,protocol TEXT,host TEXT,port INTEGER,username TEXT,password TEXT,path TEXT,verify_tls INTEGER DEFAULT 1)",
     "CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,name TEXT,source_type TEXT,source_connection TEXT,source_path TEXT,dest_mount TEXT,dest_path TEXT,enabled INTEGER DEFAULT 1,interval INTEGER DEFAULT 0,cron TEXT DEFAULT '',include_patterns TEXT DEFAULT '',exclude_patterns TEXT DEFAULT '',created REAL)",
@@ -227,6 +247,7 @@ def initialize(path, cipher):
             custom_roles.initialize(connection)
             connection.execute("PRAGMA user_version = 30")
 
+        prune_deleted_grants(connection)
         connection.execute("""UPDATE runs SET status='interrupted', end=?,
             logs=coalesce(logs,'') || 'Run interrupted by service restart. Verify before retrying.'
             WHERE status='running'""", (time.time(),))
