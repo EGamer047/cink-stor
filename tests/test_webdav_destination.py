@@ -1,3 +1,4 @@
+import io
 import ipaddress
 import os
 import ssl
@@ -15,7 +16,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
-from app import main
+from app import file_manager as fm, main
 import test_foundation as foundation
 
 
@@ -169,6 +170,14 @@ class WebDAVDestination(unittest.TestCase):
                 self.assertEqual(files["output/folder/file.txt"], b"local conflict")
                 put_supported[0] = True
                 put_status[0] = 404
+                with main.file_store(fm.FileLocation(kind="remote", id=cid, path="")) as store:
+                    fm.upload_file(store, "", "probe.txt", io.BytesIO(b"verified upload"))
+                    self.assertEqual(files.pop("probe.txt"), b"verified upload")
+                    put_supported[0] = False
+                    with self.assertRaises(fm.HTTPException):
+                        fm.upload_file(store, "", "missing.txt", io.BytesIO(b"missing"))
+                    self.assertNotIn("missing.txt", files)
+                    put_supported[0] = True
                 (source / "folder/file.txt").write_bytes(b"verified despite 404")
                 result = main.run_job(two_way_job)
                 self.assertEqual(result["status"], "success", list(result["logs"]))

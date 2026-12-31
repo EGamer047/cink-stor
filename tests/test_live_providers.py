@@ -205,7 +205,9 @@ class LiveProviders(unittest.TestCase):
             if protocol == "webdav":
                 (source / "partial").mkdir()
             else:
-                self.assertEqual(request("PUT", route, json=dict(settings, path="/missing")).status_code, 200)
+                missing = dict(settings, path="/missing")
+                self.assertEqual(request("PUT", route, json=missing).status_code, 400)
+                self.assertEqual(request("PUT", route, json=dict(missing, password=new_password)).status_code, 200)
             keep = self.mount / "destination-only"
             keep.touch()
             result = main.run_job(jid)

@@ -12,6 +12,20 @@ from app import main, file_manager as fm
 class FileManagerTests(unittest.TestCase):
     setUp = foundation.Foundation.setUp
 
+    def test_short_source_read_never_publishes_or_removes_original(self):
+        source = self.mount / "original.txt"
+        source.write_bytes(b"complete")
+        src = fm.Local(self.mount)
+        for action in ("copy", "move"):
+            destination = self.root / action
+            destination.mkdir()
+            with self.subTest(action=action), patch.object(
+                    src, "download", side_effect=lambda path, output: output.write(b"com")):
+                with self.assertRaisesRegex(fm.HTTPException, "size"):
+                    fm.perform(src, source.name, fm.Local(destination), "", action)
+                self.assertEqual(source.read_bytes(), b"complete")
+                self.assertEqual(list(destination.iterdir()), [])
+
     def test_background_delete_validates_and_tracks_disposable_items(self):
         (self.mount / "first.txt").write_text("first")
         (self.mount / "second.txt").write_text("second")

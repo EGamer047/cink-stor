@@ -98,18 +98,30 @@ def previous_transfers(api, jid):
     return result
 
 
-def remember(api, jid, path, size, mtime, remote):
+def remember(api, jid, path, size, mtime, remote, *, clear_failure=False):
     if not remote or remote[0] or remote[1] is None or remote[2] is None or mtime is None:
         return
     with api.db() as db:
         db.execute("""INSERT OR REPLACE INTO remote_sync_state
             (job_id,path,source_size,source_mtime,dest_size,dest_mtime) VALUES(?,?,?,?,?,?)""",
             (jid, path, size, mtime, remote[1], remote[2]))
+        if clear_failure:
+            db.execute("DELETE FROM failed_files WHERE job_id=? AND path=?", (jid, path))
 
 
-def publish(writer, destination, stage, dstpath, parent, current, counts, logs):
-    if listing(destination, parent).get(posixpath.basename(dstpath)) != current:
+def publish(writer, destination, stage, dstpath, parent, current, counts, logs, cancel, *, unchecked_size=None):
+    if cancel.is_set():
+        raise InterruptedError()
+    entries = listing(destination, parent)
+    if cancel.is_set():
+        raise InterruptedError()
+    if entries.get(posixpath.basename(dstpath)) != current:
         raise remote_write.RemoteSyncError("Destination changed during transfer.")
+    # Without checksum readback, require size evidence before moving the original.
+    if unchecked_size is not None:
+        staged = entries.get(posixpath.basename(stage))
+        if not staged or staged[0] or staged[1] != unchecked_size:
+            raise remote_write.RemoteSyncError("Remote staging size check failed.")
     backup = None
     if current:
         if current[1] is None and current[2] is None:
@@ -117,6 +129,8 @@ def publish(writer, destination, stage, dstpath, parent, current, counts, logs):
         backup = posixpath.join(parent, ".cink-conflict-" + uuid.uuid4().hex)
         writer.move_new(dstpath, backup)
     try:
+        if cancel.is_set():
+            raise InterruptedError()
         writer.move_new(stage, dstpath)
     except Exception:
         if backup:
@@ -174,7 +188,7 @@ def server_copy(api, writer, source, destination, srcpath, dstpath, size, cancel
                 return "Skipped"
         if cancel.is_set():
             raise InterruptedError()
-        publish(writer, destination, stage, dstpath, parent, current, counts, logs)
+        publish(writer, destination, stage, dstpath, parent, current, counts, logs, cancel)
         owned = False
         progress.complete_server_copy(original.size)
         counts["downloaded"] += 1
@@ -256,7 +270,7 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                             counts["skipped"] += 1
                             progress.finish_file(rel, "Skipped")
                             if not analyze:
-                                remember(api, job["id"], rel, size, mtime, existing)
+                                remember(api, job["id"], rel, size, mtime, existing, clear_failure=True)
                             continue
                         progress.plan_file(size)
                         if hasattr(progress, "decision"):
@@ -362,7 +376,8 @@ def sync(api, job, analyze, retry_path, cancel, progress, counts, logs):
                                 destination.download_from(stage, check)
                             if check.size != sink.size or check.digest.digest() != digest:
                                 raise remote_write.RemoteSyncError("Remote staging checksum mismatch.")
-                        publish(writer, destination, stage, dstpath, parent, current, counts, logs)
+                        publish(writer, destination, stage, dstpath, parent, current, counts, logs, cancel,
+                                unchecked_size=None if job.get("verify_transfers", True) else sink.size)
                         stage = None
                         # Publishing succeeded. Metadata refresh is best effort.
                         try:

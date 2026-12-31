@@ -31,7 +31,7 @@ export function HeaderTools({page,username,role,automaticEnabled,theme,canSwitch
  },[open]);
  const search=()=>{close();window.dispatchEvent(new Event("cink-open-search"))};
  return <div className="header-tools" ref={wrap} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget as Node))setOpen(false)}}>
-  <NotificationHistory onMenuOpen={()=>setOpen(false)} onMenuReturn={()=>trigger.current?.focus()}/>
+  <NotificationHistory onMenuOpen={()=>setOpen(false)}/>
   <button type="button" ref={trigger} className="header-tools-trigger" data-tour="workspace-tools" aria-label="Workspace tools" title="Workspace tools" aria-expanded={open} aria-controls="workspace-tools-menu" onClick={()=>open?close():setOpen(true)}><Icon name="tools"/></button>
   <div id="workspace-tools-menu" className="header-tools-menu" hidden={!open} role="group" aria-label="Workspace tools"
    onKeyDown={e=>arrowFocus(e,":scope > button, :scope > .cink-tour-help > button, :scope > .notice-anchor > button")}>
